@@ -1,0 +1,21 @@
+<Project>
+  <!-- Shared build settings for every project in the solution. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <Version>1.0.0</Version>
+    <!--
+      Where installed copies look for updates (a web address holding version.txt + PicPaste.exe).
+      Leave empty to disable, or set e.g. https://github.com/OWNER/REPO/releases/latest/download
+      The release workflow (.github/workflows/release.yml) fills this in automatically.
+      A picpaste.defaults.json next to the exe can override it with "updateUrl" or "updateFolder".
+    -->
+    <UpdateUrl></UpdateUrl>
+    <Company>PicPaste</Company>
+    <Product>PicPaste</Product>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+</Project>

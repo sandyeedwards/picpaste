@@ -1,0 +1,10 @@
+<Application x:Class="PicPaste.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <!--
+      No StartupUri: PicPaste starts in the tray. The "PP.*" theme brushes are filled in at runtime by
+      Theme/ThemeService.cs (light, dark or high contrast) and update live when Windows' theme changes.
+    -->
+    <Application.Resources />
+</Application>

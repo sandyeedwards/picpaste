@@ -1,0 +1,67 @@
+# Publishes a new PicPaste version for everyone.
+#
+#   1. Commit your changes.
+#   2. Tag the commit with the new version and push the tag:
+#        git tag v1.1.0
+#        git push origin v1.1.0
+#
+# This workflow then builds PicPaste.exe with that version number, writes version.txt (version + SHA-256 checksum),
+# and attaches both to a GitHub Release. Installed copies check
+#   https://github.com/<this repo>/releases/latest/download/version.txt
+# once a day, download the new exe quietly, verify the checksum, and show "Update available" in the tray menu.
+#
+# The repository must be PUBLIC for the download links to work without signing in.
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write   # create the release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Version from tag
+        id: v
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Unit tests
+        run: dotnet test tests/PicPaste.Tests -c Release
+
+      - name: Publish
+        shell: pwsh
+        run: >
+          dotnet publish src/PicPaste/PicPaste.csproj -c Release -o publish
+          -p:Version=${{ steps.v.outputs.version }}
+          -p:UpdateUrl=https://github.com/${{ github.repository }}/releases/latest/download
+
+      # Optional: sign publish/PicPaste.exe here (e.g. Azure Trusted Signing) BEFORE the checksum is computed.
+
+      - name: Write version.txt
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash publish/PicPaste.exe -Algorithm SHA256).Hash.ToLower()
+          "${{ steps.v.outputs.version }}`nsha256=$hash`n" | Set-Content -NoNewline -Encoding ascii publish/version.txt
+          Get-Content publish/version.txt
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: >
+          gh release create ${{ github.ref_name }}
+          publish/PicPaste.exe publish/version.txt
+          --title "PicPaste ${{ steps.v.outputs.version }}"
+          --generate-notes

@@ -1,0 +1,30 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Unit tests
+        run: dotnet test tests/PicPaste.Tests -c Release
+
+      - name: Publish single-file exe
+        run: dotnet publish src/PicPaste/PicPaste.csproj -c Release -o publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PicPaste
+          path: |
+            publish/PicPaste.exe
+            picpaste.defaults.sample.json
+            README.md

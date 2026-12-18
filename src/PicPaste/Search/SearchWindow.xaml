@@ -1,0 +1,38 @@
+<Window x:Class="PicPaste.Search.SearchWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:PicPaste.Controls"
+        Title="PicPaste search"
+        Width="420" Height="480"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True" ShowActivated="False">
+    <Border CornerRadius="10" BorderThickness="1" Padding="10"
+            Background="{DynamicResource PP.Surface}" BorderBrush="{DynamicResource PP.Border}">
+        <DockPanel>
+            <!-- Search box with a placeholder -->
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                <TextBox x:Name="Query" FontSize="14" Padding="8,5" TextChanged="Query_TextChanged"
+                         AutomationProperties.Name="Search images" />
+                <TextBlock x:Name="Placeholder" Text="Search by name or folder…" IsHitTestVisible="False"
+                           Margin="12,0,0,0" VerticalAlignment="Center" FontSize="14"
+                           Foreground="{DynamicResource PP.SubText}" />
+            </Grid>
+            <TextBlock DockPanel.Dock="Bottom" Margin="2,6,0,0" FontSize="11" Foreground="{DynamicResource PP.SubText}"
+                       Text="Enter paste · Shift+Enter copy · Esc close · right-click for more" />
+
+            <Grid>
+                <controls:ThumbGrid x:Name="Results" />
+                <!-- Empty library -->
+                <StackPanel x:Name="EmptyPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                    <TextBlock Text="No images yet" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource PP.Text}" />
+                    <TextBlock Text="Put images in your library folder and they appear here." Margin="0,6,0,12"
+                               HorizontalAlignment="Center" Foreground="{DynamicResource PP.SubText}" />
+                    <Button Content="Open library folder" HorizontalAlignment="Center" Padding="14,6" Click="OpenLibrary_Click" />
+                </StackPanel>
+                <TextBlock x:Name="NoMatches" Text="No matches" Visibility="Collapsed" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Foreground="{DynamicResource PP.SubText}" />
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>

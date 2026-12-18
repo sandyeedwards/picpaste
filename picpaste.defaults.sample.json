@@ -1,0 +1,36 @@
+{
+  // Rename to "picpaste.defaults.json" and put it next to PicPaste.exe.
+  // It only pre-fills settings the FIRST time someone runs PicPaste; each person can change them later.
+  // (updateFolder is read on every start.) Remove any line you don't need.
+
+  // Shared library folder(s): network share, or a OneDrive/SharePoint-synced folder.
+  // %USERPROFILE% and other environment variables are expanded.
+  "libraryFolders": [
+    "%USERPROFILE%\\Pictures\\PicPaste",
+    "\\\\fileserver\\shared\\PicPaste library"
+  ],
+
+  "hotkey": "Ctrl+Alt+Space",
+
+  // "Wheel" or "Search"
+  "pickerStyle": "Wheel",
+
+  // Optional: where to look for updates (version.txt + PicPaste.exe). Use ONE of these.
+  // Without either, the exe uses the address it was built with (GitHub Releases, see BUILD.md).
+  "updateFolder": "\\\\fileserver\\shared\\PicPaste app",
+  // "updateUrl": "https://github.com/OWNER/REPO/releases/latest/download",
+
+  // Optional: the default wheel. Easiest way to make one: set up a wheel in the editor, click Export…,
+  // and paste the exported file's contents here.
+  "wheel": {
+    "sliceCount": 6,
+    "slices": [
+      { "label": "Reactions", "type": "Folder", "folder": "reactions", "sort": "Name" },
+      { "label": "Logos", "type": "Folder", "folder": "logos", "sort": "Name" },
+      { "label": "Recent", "type": "Recent" },
+      { "label": "Pinned", "type": "Pinned" },
+      { "label": "", "type": "Manual", "images": [] },
+      { "label": "", "type": "Manual", "images": [] }
+    ]
+  }
+}

@@ -1,0 +1,74 @@
+<Window x:Class="PicPaste.Settings.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PicPaste settings"
+        Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource PP.Surface}" Foreground="{DynamicResource PP.Text}">
+    <StackPanel Margin="20">
+        <!-- Shown when the hotkey is taken by another app -->
+        <Border x:Name="Banner" Visibility="Collapsed" CornerRadius="6" Padding="10" Margin="0,0,0,14"
+                Background="#33FFB900" BorderBrush="#FFFFB900" BorderThickness="1">
+            <TextBlock x:Name="BannerText" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- Picker style first: it decides which other options apply -->
+        <TextBlock Text="Picker style" FontWeight="SemiBold" />
+        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+            <RadioButton x:Name="StyleWheel" Content="Wheel" GroupName="Style" Checked="Style_Checked" Margin="0,0,24,0" />
+            <RadioButton x:Name="StyleSearch" Content="Search" GroupName="Style" Checked="Style_Checked" />
+        </StackPanel>
+        <TextBlock x:Name="StyleHint" TextWrapping="Wrap" Opacity="0.7" FontSize="12" Margin="0,4,0,0" />
+
+        <TextBlock Text="Hotkey" FontWeight="SemiBold" Margin="0,18,0,0" />
+        <DockPanel Margin="0,6,0,0">
+            <Button DockPanel.Dock="Right" Content="Reset" Margin="8,0,0,0" Padding="12,4" Click="ResetHotkey_Click" />
+            <TextBox x:Name="HotkeyBox" IsReadOnly="True" IsReadOnlyCaretVisible="False" Padding="8,5"
+                     PreviewKeyDown="HotkeyBox_PreviewKeyDown" GotKeyboardFocus="HotkeyBox_GotFocus"
+                     LostKeyboardFocus="HotkeyBox_LostFocus" Cursor="Hand"
+                     ToolTip="Click, then press the key combination you want (e.g. Ctrl+Alt+Space)" />
+        </DockPanel>
+        <TextBlock x:Name="HotkeyMessage" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Opacity="0.8" />
+
+        <TextBlock Text="Library folders" FontWeight="SemiBold" Margin="0,18,0,0" />
+        <TextBlock Text="Subfolders are included. Folder names work as search tags." Opacity="0.7" FontSize="12" Margin="0,2,0,6" />
+        <ListBox x:Name="FolderList" Height="96" />
+        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+            <Button Content="Add folder…" Padding="12,4" Click="AddFolder_Click" />
+            <Button Content="Remove" Padding="12,4" Margin="8,0,0,0" Click="RemoveFolder_Click" />
+            <Button Content="Open" Padding="12,4" Margin="8,0,0,0" Click="OpenFolder_Click" />
+        </StackPanel>
+
+        <Grid Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                <TextBlock Text="Thumbnail size" FontWeight="SemiBold" />
+                <ComboBox x:Name="ThumbSizeBox" Margin="0,6,0,0" SelectionChanged="ThumbSize_Changed">
+                    <ComboBoxItem Content="Small (5 across)" Tag="Small" />
+                    <ComboBoxItem Content="Medium (4 across)" Tag="Medium" />
+                    <ComboBoxItem Content="Large (3 across)" Tag="Large" />
+                </ComboBox>
+            </StackPanel>
+            <StackPanel x:Name="WheelSettings" Grid.Column="1" Margin="8,0,0,0">
+                <TextBlock Text="Wheel slices" FontWeight="SemiBold" />
+                <DockPanel Margin="0,6,0,0">
+                    <Button DockPanel.Dock="Right" Content="Edit wheel…" Margin="8,0,0,0" Padding="12,4" Click="EditWheel_Click" />
+                    <ComboBox x:Name="SliceCountBox" SelectionChanged="SliceCount_Changed" />
+                </DockPanel>
+            </StackPanel>
+        </Grid>
+
+        <CheckBox x:Name="RestoreClipboard" Content="Restore previous clipboard after pasting" Margin="0,18,0,0"
+                  Checked="Restore_Changed" Unchecked="Restore_Changed" />
+        <CheckBox x:Name="StartWithWindows" Content="Start with Windows" Margin="0,8,0,0"
+                  Checked="Startup_Changed" Unchecked="Startup_Changed" />
+
+        <DockPanel Margin="0,20,0,0">
+            <TextBlock x:Name="VersionText" Opacity="0.6" FontSize="12" VerticalAlignment="Center" />
+            <Button Content="Close" HorizontalAlignment="Right" Padding="20,5" IsCancel="True" Click="Close_Click" />
+        </DockPanel>
+    </StackPanel>
+</Window>

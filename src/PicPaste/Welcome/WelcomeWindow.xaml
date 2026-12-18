@@ -1,0 +1,36 @@
+<Window x:Class="PicPaste.Welcome.WelcomeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Welcome to PicPaste"
+        Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource PP.Surface}" Foreground="{DynamicResource PP.Text}">
+    <StackPanel Margin="24">
+        <TextBlock Text="Welcome to PicPaste" FontSize="22" FontWeight="SemiBold" />
+        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Opacity="0.8"
+                   Text="Paste your favourite images into any chat or email with one hotkey. PicPaste lives in the system tray." />
+
+        <TextBlock Text="The hotkey" FontWeight="SemiBold" Margin="0,18,0,4" />
+        <TextBlock TextWrapping="Wrap">
+            Press <Run x:Name="HotkeyRun" FontWeight="SemiBold" /> in any app to open the picker.
+        </TextBlock>
+
+        <TextBlock Text="Using the wheel" FontWeight="SemiBold" Margin="0,14,0,4" />
+        <TextBlock TextWrapping="Wrap">
+            <Run FontWeight="SemiBold">Hold:</Run> keep the hotkey down, move the mouse toward a slice, scroll to choose an image, and let go to paste. Let go in the middle to cancel.
+            <LineBreak />
+            <Run FontWeight="SemiBold">Tap:</Run> press and release quickly. The wheel stays open: click a slice, or press 1–8 and Enter. Esc cancels.
+        </TextBlock>
+
+        <TextBlock Text="Prefer searching?" FontWeight="SemiBold" Margin="0,14,0,4" />
+        <TextBlock TextWrapping="Wrap" Text="In Settings (right-click the tray icon) you can switch the picker style to Search: a search box and a grid of all your images." />
+
+        <TextBlock Text="Where to put images" FontWeight="SemiBold" Margin="0,14,0,4" />
+        <TextBlock TextWrapping="Wrap">
+            Copy images into <Run x:Name="FolderRun" FontWeight="SemiBold" /> (it's open in File Explorer now).
+            Subfolders become wheel slices and search tags. PNG, JPG, GIF, WEBP and BMP work.
+        </TextBlock>
+
+        <Button Content="Got it" HorizontalAlignment="Right" Padding="24,6" Margin="0,20,0,0" IsDefault="True" Click="Ok_Click" />
+    </StackPanel>
+</Window>
