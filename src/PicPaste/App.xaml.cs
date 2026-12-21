@@ -161,7 +161,7 @@ public partial class App : Application, IAppCommands
         {
             settings.Update(s => s.WelcomeShown = true);
             OpenLibraryFolder();
-            new WelcomeWindow(settings.Hotkey.ToString(), settings.LibraryFolders.FirstOrDefault() ?? AppPaths.DefaultLibrary).Show();
+            new WelcomeWindow(settings.Hotkey.ToString(), settings.LibraryFolders.FirstOrDefault() ?? AppPaths.DefaultLibrary, OpenLibraryFolder).Show();
         }
 
         if (!hotkeyOk)

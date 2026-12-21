@@ -5,10 +5,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using PicPaste.Core.Library;
 using PicPaste.Core.Picker;
 using PicPaste.Core.Settings;
 using PicPaste.Core.Wheel;
 using PicPaste.Hotkey;
+using PicPaste.Library;
 
 namespace PicPaste.Settings;
 
@@ -148,12 +150,33 @@ public partial class SettingsWindow : Window
 
     // ------------------------------------------------------------------ library folders
 
-    private void AddFolder_Click(object sender, RoutedEventArgs e)
+    private async void AddFolder_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFolderDialog { Title = "Add a library folder (local, network or OneDrive/SharePoint)" };
+        // Start in Pictures (not wherever Windows last browsed, which may be a project folder).
+        var pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        var dlg = new OpenFolderDialog
+        {
+            Title = "Add a library folder (local, network or OneDrive/SharePoint)",
+            InitialDirectory = Directory.Exists(AppPaths.DefaultLibrary) ? AppPaths.DefaultLibrary : pictures,
+        };
         if (dlg.ShowDialog(this) != true) return;
         var folder = dlg.FolderName;
         if (_app.Settings.Current.LibraryFolders.Any(f => string.Equals(f, folder, StringComparison.OrdinalIgnoreCase))) return;
+
+        // A wrong pick (project folder, whole drive, folder with no images) leaves the wheel empty
+        // or makes PicPaste scan far too much, so check first and ask.
+        Cursor = Cursors.Wait;
+        FolderCheckResult check;
+        try { check = await LibraryFolderProbe.CheckAsync(folder); }
+        finally { Cursor = null; }
+
+        if (!check.IsOk)
+        {
+            Logging.Log.Info($"Library folder check: {check.Verdict} for {folder}");
+            var answer = MessageBox.Show(this, check.Message + "\n\nAdd it anyway?", "PicPaste",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+        }
         _app.Settings.Update(s => s.LibraryFolders.Add(folder));
     }
 

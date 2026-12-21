@@ -27,8 +27,19 @@
 
         <TextBlock Text="Where to put images" FontWeight="SemiBold" Margin="0,14,0,4" />
         <TextBlock TextWrapping="Wrap">
-            Copy images into <Run x:Name="FolderRun" FontWeight="SemiBold" /> (it's open in File Explorer now).
+            Copy your images into this folder. It's open in File Explorer now:
+        </TextBlock>
+        <Border Margin="0,6,0,0" Padding="10,8" CornerRadius="6" BorderThickness="1"
+                BorderBrush="{DynamicResource PP.Border}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Open folder" Padding="12,4" Margin="10,0,0,0"
+                        VerticalAlignment="Center" Click="OpenFolder_Click" />
+                <TextBlock x:Name="FolderRun" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+        <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Opacity="0.8">
             Subfolders become wheel slices and search tags. PNG, JPG, GIF, WEBP and BMP work.
+            To add a shared or OneDrive folder too, use Settings.
         </TextBlock>
 
         <Button Content="Got it" HorizontalAlignment="Right" Padding="24,6" Margin="0,20,0,0" IsDefault="True" Click="Ok_Click" />
