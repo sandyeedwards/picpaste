@@ -110,3 +110,34 @@ public class WheelInteractionTests
         Assert.Equal(ReleaseAction.Cancel, w.OnHotkeyReleased(T0.AddMilliseconds(600), false));
     }
 }
+
+public class WheelMotionTests
+{
+    [Fact]
+    public void ApproachMovesPartWayWithoutOvershooting()
+    {
+        double v = WheelMotion.Approach(0, 100, WheelMotion.LightTau);
+        Assert.InRange(v, 62, 64);   // one time constant ≈ 63%
+        for (int i = 0; i < 100; i++) v = WheelMotion.Approach(v, 100, 0.016);
+        Assert.InRange(v, 99.9, 100);   // arrives, never passes the target
+    }
+
+    [Theory]
+    [InlineData(350, 10, 20)]
+    [InlineData(10, 350, -20)]
+    [InlineData(0, 180, 180)]
+    [InlineData(90, 90, 0)]
+    public void ShortestDeltaTurnsTheShortWay(double from, double to, double expected) =>
+        Assert.Equal(expected, WheelMotion.ShortestDelta(from, to), 6);
+
+    [Fact]
+    public void AngleWrapsAcrossTheTop()
+    {
+        double a = 350;
+        for (int i = 0; i < 60; i++) a = WheelMotion.ApproachAngle(a, 10, 0.016);
+        Assert.InRange(a, 9.9, 10.1);   // went forward through 0°, not back round
+    }
+
+    [Fact]
+    public void ZeroTimeChangesNothing() => Assert.Equal(42, WheelMotion.Approach(42, 100, 0));
+}

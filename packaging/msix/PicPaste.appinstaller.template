@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Coworkers open the published PicPaste.appinstaller once to install. Windows then checks this same file for a
+  newer version each time PicPaste starts and in the background every 8 hours, and updates quietly
+  (PicPaste runs all day from the tray, so the background check matters).
+-->
+<AppInstaller
+  xmlns="http://schemas.microsoft.com/appx/appinstaller/2021"
+  Version="__PACKAGE_VERSION__"
+  Uri="__APPINSTALLER_URI__">
+  <MainPackage
+    Name="__PACKAGE_NAME__"
+    Publisher="__PUBLISHER__"
+    Version="__PACKAGE_VERSION__"
+    ProcessorArchitecture="x64"
+    Uri="__MSIX_URI__" />
+  <UpdateSettings>
+    <OnLaunch HoursBetweenUpdateChecks="0" ShowPrompt="false" UpdateBlocksActivation="false" />
+    <AutomaticBackgroundTask />
+    <ForceUpdateFromAnyVersion>false</ForceUpdateFromAnyVersion>
+  </UpdateSettings>
+</AppInstaller>

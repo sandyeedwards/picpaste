@@ -8,6 +8,7 @@
       virtualises rows, so only what's on screen is created. Selection is managed by ThumbGrid itself
       (the ListBox never takes focus or selects rows).
     -->
+    <Grid>
     <ListBox x:Name="Rows"
              Focusable="False"
              BorderThickness="0"
@@ -64,6 +65,7 @@
                                         BorderThickness="2" BorderBrush="Transparent"
                                         Background="Transparent"
                                         ToolTip="{Binding ToolTip}"
+                                        AutomationProperties.Name="{Binding ToolTip}"
                                         Loaded="Cell_Loaded" Unloaded="Cell_Unloaded"
                                         MouseEnter="Cell_MouseEnter"
                                         MouseLeftButtonDown="Cell_MouseLeftButtonDown"
@@ -89,4 +91,8 @@
             </DataTemplate>
         </ListBox.ItemTemplate>
     </ListBox>
+    <!-- Invisible: screen readers read this out when the selected image changes (see Interop/Announcer.cs). -->
+    <TextBlock x:Name="LiveRegion" Width="1" Height="1" Opacity="0" IsHitTestVisible="False"
+               HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.LiveSetting="Polite" />
+    </Grid>
 </UserControl>

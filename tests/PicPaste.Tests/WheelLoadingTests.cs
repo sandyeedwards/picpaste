@@ -136,7 +136,7 @@ public class WheelLoadingTests
     {
         var lib = TestData.Library("reactions/a.png", "memes/b.png", "root.png");
         var w = DefaultWheelFactory.Create(lib);
-        Assert.Equal(8, w.SliceCount);
+        Assert.Equal(4, w.SliceCount);   // 2 folders + Recent + Pinned; no empty placeholders shown
         Assert.Equal(SliceType.Folder, w.Slices[0].Type);
         Assert.Equal("memes", w.Slices[0].Folder);
         Assert.Equal("reactions", w.Slices[1].Folder);
@@ -152,14 +152,25 @@ public class WheelLoadingTests
         var w = DefaultWheelFactory.Create(lib);
         Assert.Equal(7, w.Slices.Count(s => s.Type == SliceType.Folder));
         Assert.Equal(SliceType.Recent, w.Slices[7].Type);
+        Assert.Equal(8, w.SliceCount);
     }
 
     [Fact]
     public void EmptyLibraryGivesPlaceholderSlices()
     {
         var w = DefaultWheelFactory.Create(LibrarySnapshot.Empty);
-        Assert.Equal(8, w.SliceCount);
+        Assert.Equal(4, w.SliceCount);   // Recent, Pinned and two "Add images" slices
         var r = WheelResolver.Resolve(w, LibrarySnapshot.Empty, new UsageData(), _ => false);
         Assert.All(r, s => Assert.True(s.IsEmpty));
+    }
+
+    [Fact]
+    public void UnnamedHandPickedSliceGetsANumberedLabel()
+    {
+        var lib = TestData.Library("a.png");
+        var layout = new WheelLayout { Slices = { new Slice { Type = SliceType.Manual, Images = { ImageRef.From(lib.Items[0]) } } } }.Normalize();
+        var r = WheelResolver.Resolve(layout, lib, new UsageData(), _ => false);
+        Assert.Equal("Slice 1", r[0].Label);
+        Assert.Equal("", r[1].Label);   // empty placeholder keeps no label ("Add images" is drawn)
     }
 }

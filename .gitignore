@@ -6,3 +6,7 @@ publish/
 TestResults/
 *.zip
 HANDOFF.md
+
+packaging/msix/out/
+.packages/
+packaging/msix/office.json

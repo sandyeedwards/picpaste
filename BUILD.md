@@ -96,6 +96,40 @@ You can create the checksum line in PowerShell:
 `.github/workflows/build.yml` runs the tests and publishes the exe on `windows-latest` for every push, and uploads
 `PicPaste.exe` as a build artifact.
 
+## Prologue office build: signed MSIX from the network share
+
+At Prologue, PicPaste ships the same way as the other internal apps (Decap Wizard and others): as an MSIX package
+signed with the **CN=Prologue Systems** certificate. Coworkers install it from `PicPaste.appinstaller` in the PicPaste
+folder on the office share. Windows then updates it from that share on its own, when PicPaste starts and every 8 hours
+in the background.
+
+The share's address lives in `packaging\msix\office.json` (`{"installerRoot": "\\\\server\\share\\PicPaste"}`),
+which is not committed because this repository is public. Copy `office.sample.json` to start one.
+
+```powershell
+# Build and sign only (output in packaging\msix\out):
+powershell -ExecutionPolicy Bypass -File packaging\msix\build-msix.ps1 -Version 1.0.3
+
+# Build, sign and publish to the share:
+powershell -ExecutionPolicy Bypass -File packaging\msix\build-msix.ps1 -Version 1.0.3 -Publish
+```
+
+- Needs the Windows SDK (MakeAppx, SignTool) and the Prologue certificate, with its private key, in
+  `Cert:\CurrentUser\My` on the build PC.
+- Coworker PCs must trust that certificate (Local Computer → Trusted People). Any PC that can install the other
+  Prologue apps already does.
+- Each release needs a higher `-Version` than the last. Keep the package name `PrologueSystems.PicPaste` and the
+  publisher the same forever, or Windows won't treat a new package as an update.
+- The script keeps NuGet's packages in `.packages\` inside the repo (not committed), so the whole build stays in
+  this folder.
+- Publishing copies the package to `Updates\` and checks the copy's checksum. Only then does it replace
+  `PicPaste.appinstaller`. Older packages move to `Updates\Archive`.
+- When PicPaste runs as the package, its own updater is off (App Installer does the updating), and "Start with
+  Windows" uses the package's startup task (`Interop/PackageInfo.cs`, `Settings/StartupRegistration.cs`).
+- Settings for the packaged app are kept by Windows in the package's own data folder, so they don't carry over
+  from a portable copy.
+- `packaging\msix\make-logos.ps1` redraws the package logos from `assets\PicPaste.ico`.
+
 ## Code signing (optional)
 
 To remove the SmartScreen warning, sign the published exe, for example with Azure Trusted Signing

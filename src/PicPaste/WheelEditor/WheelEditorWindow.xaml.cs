@@ -59,6 +59,12 @@ public partial class WheelEditorWindow : Window
     {
         _app = app;
         InitializeComponent();
+        PicPaste.Theme.TextScale.Apply(this);   // follow Windows "Text size"
+
+        // Never open bigger than the screen (a 1080p laptop at 150% has only about 1280x690 points to work with).
+        var work = SystemParameters.WorkArea;
+        Width = Math.Min(Width, work.Width * 0.95);
+        Height = Math.Min(Height, work.Height * 0.95);
         PreviewHost.Child = _preview;
         _preview.SliceClicked += i => SelectSlice(i);
         LibraryGrid.Initialize(app.Thumbs);
@@ -66,6 +72,7 @@ public partial class WheelEditorWindow : Window
         LibraryGrid.SelectionChanged += _ => UpdatePinButton();
 
         for (int n = WheelLayout.MinSlices; n <= WheelLayout.MaxSlices; n++) SliceCountBox.Items.Add(n);
+        ResetButton.Content = app.Wheel.HasOfficeDefault ? "Reset to office default" : "Reset wheel";
         ResetButton.ToolTip = app.Wheel.HasOfficeDefault
             ? "Replace this wheel with the office's default wheel"
             : "No office default is set up, so this restores the standard first-run wheel";
@@ -120,7 +127,7 @@ public partial class WheelEditorWindow : Window
         var sel = _resolved[_selectedSlice];
         _preview.SetHub(sel.Cover?.Item is { } c ? _app.Thumbs.TryGetCached(c) : null,
             sel.Cover?.Name ?? "", sel.Label.Length > 0 ? sel.Label : $"Slice {_selectedSlice + 1}",
-            sel.Images.Count > 0 ? $"{sel.Images.Count} image(s)" : "",
+            sel.Images.Count switch { 0 => "", 1 => "1 image", int n => $"{n} images" },
             sel.IsEmpty ? "Drag images here" : null);
     }
 
@@ -181,6 +188,9 @@ public partial class WheelEditorWindow : Window
 
     private void UpdatePinButton() =>
         PinButton.Content = LibraryGrid.SelectedItem is { } i && _app.Usage.IsPinned(i.FullPath) ? "Unpin" : "Pin";
+
+    /// <summary>Selects a slice from outside (the wheel's empty slice or right-click "Edit wheel…").</summary>
+    public void ShowSlice(int index) => SelectSlice(index);
 
     private void SelectSlice(int index)
     {

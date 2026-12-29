@@ -42,6 +42,18 @@ public sealed class PasteService
         _notify = notify;
     }
 
+    /// <summary>
+    /// Once ever, right after someone's first real paste: one quiet tray note that names the two ways to use the
+    /// wheel. People who already pasted with an earlier version (Recent has more than this one image) never see it.
+    /// </summary>
+    private void NoteFirstPaste()
+    {
+        if (_settings.Current.FirstPasteNoted) return;
+        _settings.Update(s => s.FirstPasteNoted = true);
+        if (_usage.Data.Recent.Count > 1) return;
+        _notify($"That's PicPaste. Hold {_settings.Hotkey} and flick to a slice, or tap it and click.");
+    }
+
     /// <param name="hideUi">Hides the picker. Called once the keys are released.</param>
     /// <param name="copyOnly">Shift+Enter / Shift+click: copy, don't paste (and don't restore the old clipboard).</param>
     public async Task PasteAsync(LibraryItem item, PickerContext ctx, Action hideUi, bool copyOnly = false)
@@ -93,6 +105,7 @@ public sealed class PasteService
             await Task.Delay(30);   // let the target finish activating
             SendCtrlV();
             Log.Info($"Pasted {item.FileName}");
+            NoteFirstPaste();
 
             if (snapshot is not null)
             {

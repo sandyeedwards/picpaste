@@ -69,7 +69,9 @@ public static class WheelResolver
             {
                 Index = index++,
                 Source = slice,
-                Label = DisplayLabel(slice),
+                // A hand-picked slice nobody named still needs a name on the wheel ("Slice 3").
+                Label = DisplayLabel(slice) is { Length: > 0 } label ? label
+                      : present.Count > 0 ? $"Slice {index}" : "",
                 AllImages = images,
                 Cover = cover,
                 CoverIndex = coverIndex,

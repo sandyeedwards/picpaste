@@ -28,7 +28,7 @@ namespace PicPaste.Wheel;
 /// </summary>
 public sealed class WheelWindow : Window, IPicker
 {
-    private const double Margin_ = 24;   // room for the highlight glow around the 440 px disc
+    private const double Margin_ = 36;   // room for a grown slice (x1.06) plus its glow around the 440 px disc
     private static readonly double WindowSize = WheelView.Diameter + Margin_ * 2;
 
     private readonly AppServices _app;
@@ -46,6 +46,25 @@ public sealed class WheelWindow : Window, IPicker
     private Native.POINT _lastCursor;
     private bool _keyboardChoice;
     private bool _pasting;
+    /// <summary>Windows "Text size" factor applied to the whole wheel (capped at 130% so it fits on screen).</summary>
+    private double _textScale = 1.0;
+    /// <summary>True when the wheel, library or Pinned/Recent changed since the slices were last built.</summary>
+    private bool _dirty = true;
+    private int _opens;
+
+    /// <summary>
+    /// What the empty centre says. The first line is the basic how-to; the rest are real, useful moves, one per
+    /// open, so the wheel teaches its shortcuts over the first few days without a manual.
+    /// </summary>
+    private static readonly string[] IdleTips =
+    {
+        "Point at a slice.\nScroll for more · Esc",
+        "Tip: press 1–8\nto jump to a slice",
+        "Tip: scroll to flip\nthrough a slice",
+        "Point at a slice.\nScroll for more · Esc",
+        "Tip: tap the hotkey and\nthe wheel stays open",
+        "Tip: right-click a slice\nto edit the wheel",
+    };
 
     public WheelWindow(AppServices app)
     {
@@ -81,8 +100,11 @@ public sealed class WheelWindow : Window, IPicker
         PreviewKeyDown += OnKey;
         PreviewMouseWheel += (_, e) => { CycleImage(e.Delta < 0 ? 1 : -1); e.Handled = true; };
 
-        // Rebuild when the wheel, library or Pinned/Recent change while it's open (rare, but keeps it honest).
-        _app.Wheel.Changed += () => { if (IsOpen && !_pasting) Rebuild(); };
+        // Rebuild when the wheel, library or Pinned/Recent change while it's open (rare, but keeps it honest);
+        // otherwise just remember to rebuild on the next open.
+        _app.Wheel.Changed += () => { _dirty = true; if (IsOpen && !_pasting) Rebuild(); };
+        _app.Library.Changed += _ => _dirty = true;
+        _app.Usage.Changed += () => _dirty = true;
     }
 
     public bool IsOpen { get; private set; }
@@ -116,18 +138,26 @@ public sealed class WheelWindow : Window, IPicker
         var started = DateTime.UtcNow;
         _ctx = context;
         _app.Library.RefreshIfStale();
-        Rebuild();
+        if (_dirty) Rebuild(); else ResetToCovers();   // nothing changed: reuse the slices already drawn
+
+        // Follow Windows "Text size" (the wheel scales as a whole, capped at 130%).
+        _textScale = Math.Min(TextScale.Factor, 1.3);
+        Width = Height = WindowSize * _textScale;
+        _view.LayoutTransform = new ScaleTransform(_textScale, _textScale);
 
         // Place centred on the cursor, fully on the cursor's monitor.
         var cursor = WindowPlacer.Cursor();
         var monitor = WindowPlacer.MonitorAt(cursor);
-        int size = (int)Math.Round(WindowSize * monitor.Scale);
+        int size = (int)Math.Round(WindowSize * _textScale * monitor.Scale);
         var rect = ScreenPlacement.CenterOn(cursor.X, cursor.Y, size, size, monitor.WorkArea);
         WindowPlacer.MoveTo(this, rect);
 
         _lastCursor = cursor;
         _keyboardChoice = false;
         _pasting = false;
+        _view.ResetLight();
+        _view.ResetHubMotion();
+        _opens++;
         Opacity = 1;
         IsOpen = true;
         Show();
@@ -150,13 +180,22 @@ public sealed class WheelWindow : Window, IPicker
         _cursorTimer.Stop();
         _release.Stop();
         _gif.Stop();
+        _view.ResetLight();
         WindowPlacer.ReleaseCursor();
         Hide();
     }
 
     private void AnimateOpen()
     {
-        if (!ThemeService.AnimationsEnabled) { _root.Opacity = 1; _openScale.ScaleX = _openScale.ScaleY = 1; return; }
+        if (!ThemeService.AnimationsEnabled)
+        {
+            // Clear anything a previous send-off left behind, then show at full size at once.
+            _root.BeginAnimation(OpacityProperty, null);
+            _openScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            _openScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            _root.Opacity = 1; _openScale.ScaleX = _openScale.ScaleY = 1;
+            return;
+        }
         var d = new Duration(TimeSpan.FromMilliseconds(110));
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         _root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, d) { EasingFunction = ease });
@@ -167,6 +206,7 @@ public sealed class WheelWindow : Window, IPicker
     /// <summary>Resolves the slices from the current wheel/library/usage and redraws.</summary>
     private void Rebuild()
     {
+        _dirty = false;
         _slices = WheelResolver.Resolve(_app.Wheel.Layout, _app.Library.Snapshot, _app.Usage.Data);
         _positions = _slices.Select(s => Math.Min(s.CoverIndex, Math.Max(0, s.Images.Count - 1))).ToArray();
 
@@ -184,6 +224,20 @@ public sealed class WheelWindow : Window, IPicker
             });
         }
         _view.SetSlices(visuals);
+        ShowHub();
+    }
+
+    /// <summary>Back to how a fresh open looks: no highlight, every slice showing its cover.</summary>
+    private void ResetToCovers()
+    {
+        for (int i = 0; i < _slices.Count; i++)
+        {
+            int cover = Math.Min(_slices[i].CoverIndex, Math.Max(0, _slices[i].Images.Count - 1));
+            if (_positions[i] == cover) continue;
+            _positions[i] = cover;
+            _view.UpdateSliceImage(i, ThumbOf(i, cover), cover);
+        }
+        _view.SetHighlight(-1);
         ShowHub();
     }
 
@@ -217,14 +271,23 @@ public sealed class WheelWindow : Window, IPicker
         if (!moved) return;
 
         var (cx, cy) = WindowPlacer.CenterOf(this);
-        double scale = WindowPlacer.ScaleOf(this);
+        double scale = WindowPlacer.ScaleOf(this) * _textScale;   // screen pixels per wheel unit
         double dx = (p.X - cx) / scale, dy = (p.Y - cy) / scale;
         int slice = WheelGeometry.SliceAt(dx, dy, _slices.Count, _view.DeadZone);
 
         // Mouse movement outside the dead zone picks a slice. Back in the dead zone clears it,
         // unless the slice was picked with the keyboard and the mouse is just drifting near the middle.
-        if (slice >= 0) { _keyboardChoice = false; SetHighlight(slice); }
-        else if (!_keyboardChoice) SetHighlight(-1);
+        if (slice >= 0)
+        {
+            _keyboardChoice = false;
+            _view.PointAt(WheelGeometry.AngleDegrees(dx, dy));   // the flick light tracks the hand continuously
+            SetHighlight(slice);
+        }
+        else if (!_keyboardChoice)
+        {
+            _view.PointNone();
+            SetHighlight(-1);
+        }
     }
 
     private void SetHighlight(int index)
@@ -240,8 +303,11 @@ public sealed class WheelWindow : Window, IPicker
         int i = _view.Highlight;
         if (i < 0 || i >= _slices.Count)
         {
+            // Nothing highlighted: the centre teaches the wheel instead of sitting empty.
             bool allEmpty = _slices.All(s => s.IsEmpty);
-            _view.SetHub(null, "", "", "", allEmpty ? "No images yet.\nRight-click to edit the wheel." : null);
+            _view.SetHub(null, "", "", "", allEmpty
+                ? "No images yet.\nRight-click to edit the wheel."
+                : IdleTips[_opens % IdleTips.Length]);
             return;
         }
         var s = _slices[i];
@@ -263,6 +329,7 @@ public sealed class WheelWindow : Window, IPicker
         _positions[i] = WheelGeometry.Cycle(_positions[i], delta, _slices[i].Images.Count);
         _view.UpdateSliceImage(i, ThumbOf(i, _positions[i]), _positions[i]);
         ShowHub();
+        _view.NudgeHub(delta);
     }
 
     // ------------------------------------------------------------------ input
@@ -274,11 +341,11 @@ public sealed class WheelWindow : Window, IPicker
         switch (key)
         {
             case >= Key.D1 and <= Key.D8 when key - Key.D1 < n:
-                _keyboardChoice = true; SetHighlight(key - Key.D1); break;
+                KeyboardHighlight(key - Key.D1); break;
             case >= Key.NumPad1 and <= Key.NumPad8 when key - Key.NumPad1 < n:
-                _keyboardChoice = true; SetHighlight(key - Key.NumPad1); break;
-            case Key.Down: _keyboardChoice = true; SetHighlight(WheelGeometry.Step(_view.Highlight, 1, n)); break;
-            case Key.Up: _keyboardChoice = true; SetHighlight(WheelGeometry.Step(_view.Highlight, -1, n)); break;
+                KeyboardHighlight(key - Key.NumPad1); break;
+            case Key.Down: KeyboardHighlight(WheelGeometry.Step(_view.Highlight, 1, n)); break;
+            case Key.Up: KeyboardHighlight(WheelGeometry.Step(_view.Highlight, -1, n)); break;
             case Key.Right: CycleImage(1); break;
             case Key.Left: CycleImage(-1); break;
             case Key.Enter: PasteHighlighted(); break;
@@ -286,6 +353,13 @@ public sealed class WheelWindow : Window, IPicker
             default: return;
         }
         e.Handled = true;
+    }
+
+    private void KeyboardHighlight(int index)
+    {
+        _keyboardChoice = true;
+        _view.PointAtSlice(index);   // the light glides round the ring to the chosen slice
+        SetHighlight(index);
     }
 
     private void OnHotkeyReleased(DateTime when)
@@ -311,8 +385,9 @@ public sealed class WheelWindow : Window, IPicker
         if (index >= _slices.Count) return;
         if (_slices[index].IsEmpty)
         {
+            // Empty slice: go straight to that slice in the editor, so the next step is obvious.
             Close();
-            _app.Commands.OpenWheelEditor();
+            _app.Commands.OpenWheelEditor(index);
             return;
         }
         SetHighlight(index);
@@ -322,10 +397,42 @@ public sealed class WheelWindow : Window, IPicker
     private void OnSliceRightClicked(int index)
     {
         var item = new MenuItem { Header = "Edit wheel…" };
-        item.Click += (_, _) => { Close(); _app.Commands.OpenWheelEditor(); };
+        item.Click += (_, _) => { Close(); _app.Commands.OpenWheelEditor(index); };
         var menu = new ContextMenu { Items = { item }, PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
         WindowPlacer.ReleaseCursor();
         menu.IsOpen = true;
+    }
+
+    private bool _sendOffDone;
+
+    /// <summary>
+    /// 140 ms: the wheel fades and folds in while the centre image shrinks toward the mouse. Runs in parallel with
+    /// the paste (focus goes back to your app at the same time), then the window hides. Off when Windows
+    /// animations are off.
+    /// </summary>
+    private bool PlaySendOff()
+    {
+        _sendOffDone = false;
+        if (!ThemeService.AnimationsEnabled) return false;
+        var d = new Duration(TimeSpan.FromMilliseconds(140));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var p = WindowPlacer.Cursor();
+        var (cx, cy) = WindowPlacer.CenterOf(this);
+        double scale = WindowPlacer.ScaleOf(this) * _textScale;
+        _view.FreezeLight();   // the light stays and fades with the wheel (no one-frame blink)
+        _view.SendOff(new Vector((p.X - cx) / scale, (p.Y - cy) / scale), d);
+        // The cover lifts at once (linear: half gone by 70 ms) so the spot where the paste lands is visible
+        // quickly; the image's shrink-and-travel and the fold keep their accelerating ease-in.
+        var fade = new DoubleAnimation(1, 0, d);
+        fade.Completed += (_, _) =>
+        {
+            _sendOffDone = true;
+            if (!IsOpen && IsVisible) Hide();
+        };
+        _root.BeginAnimation(OpacityProperty, fade);
+        _openScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0.94, d) { EasingFunction = ease });
+        _openScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 0.94, d) { EasingFunction = ease });
+        return true;
     }
 
     private ResolvedImage? HighlightedImage()
@@ -343,10 +450,15 @@ public sealed class WheelWindow : Window, IPicker
         _release.Stop();
         _gif.Stop();
         WindowPlacer.ReleaseCursor();
-        Opacity = 0;   // invisible at once, but still focused until the keys are up (see PasteService)
+        bool sendOff = PlaySendOff();   // the picked image visibly goes; never delays the paste
+        if (!sendOff) Opacity = 0;      // animations off: invisible at once, still focused until the keys are up
         try
         {
-            await _app.Paste.PasteAsync(item, _ctx, hideUi: () => { IsOpen = false; Hide(); });
+            await _app.Paste.PasteAsync(item, _ctx, hideUi: () =>
+            {
+                IsOpen = false;
+                if (!sendOff || _sendOffDone) Hide();   // else hidden when the send-off finishes
+            });
         }
         finally
         {

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX manifest for PicPaste. build-msix.ps1 fills in the __VALUES__.
+  Keep Name and Publisher the same forever: Windows uses them to recognise a newer package as an update.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity
+    Name="__PACKAGE_NAME__"
+    Publisher="__PUBLISHER__"
+    Version="__PACKAGE_VERSION__"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>PicPaste</DisplayName>
+    <PublisherDisplayName>Prologue Systems</PublisherDisplayName>
+    <Description>Paste images from your library into any chat or email with one hotkey.</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <!-- A normal desktop app: global hotkey, clipboard, typing Ctrl+V into other apps, any library folder. -->
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Applications>
+    <Application Id="PicPaste" Executable="PicPaste.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="PicPaste"
+        Description="Paste images from your library with one hotkey"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- "Start with Windows" for the package (see Settings\StartupRegistration.cs). Off until the user ticks it. -->
+        <desktop:Extension Category="windows.startupTask" Executable="PicPaste.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="PicPasteStartup" Enabled="false" DisplayName="PicPaste" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

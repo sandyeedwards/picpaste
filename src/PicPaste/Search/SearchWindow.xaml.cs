@@ -24,6 +24,7 @@ namespace PicPaste.Search;
 public partial class SearchWindow : Window, IPicker
 {
     private const int RecentShown = 20;
+    private const double BaseWidth = 420, BaseHeight = 480;
     private readonly AppServices _app;
     private PickerContext? _ctx;
     private bool _pasting;
@@ -68,6 +69,12 @@ public partial class SearchWindow : Window, IPicker
         _app.Library.RefreshIfStale();
         Query.Text = "";
         Refresh();
+
+        // Follow Windows "Text size", capped at 150% so the popup stays a popup.
+        double textScale = Math.Min(PicPaste.Theme.TextScale.Factor, 1.5);
+        Width = BaseWidth * textScale;
+        Height = BaseHeight * textScale;
+        ((FrameworkElement)Content).LayoutTransform = new System.Windows.Media.ScaleTransform(textScale, textScale);
 
         var cursor = WindowPlacer.Cursor();
         var monitor = WindowPlacer.MonitorAt(cursor);
@@ -155,9 +162,23 @@ public partial class SearchWindow : Window, IPicker
         if (_ctx is null) return;
         _pasting = true;
         Results.StopAnimation();
-        Opacity = 0;   // invisible now, focused until the keys are up (see PasteService)
         try
         {
+            if (copyOnly)
+            {
+                // Copy: stay visible a moment and say so, since nothing gets pasted to show it worked.
+                await _app.Paste.PasteAsync(item, _ctx, hideUi: () => { }, copyOnly: true);
+                var hint = Footer.Text;
+                Footer.Text = $"Copied \"{item.FileName}\" - paste it with Ctrl+V";
+                Footer.SetResourceReference(TextBlock.ForegroundProperty, "PP.Text");
+                await System.Threading.Tasks.Task.Delay(900);
+                Footer.Text = hint;
+                Footer.SetResourceReference(TextBlock.ForegroundProperty, "PP.SubText");
+                IsOpen = false;
+                Hide();
+                return;
+            }
+            Opacity = 0;   // invisible now, focused until the keys are up (see PasteService)
             await _app.Paste.PasteAsync(item, _ctx, hideUi: () => { IsOpen = false; Hide(); }, copyOnly);
         }
         finally

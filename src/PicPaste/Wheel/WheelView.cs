@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using PicPaste.Core.Wheel;
@@ -33,9 +34,8 @@ public sealed class WheelView : Canvas
     public const double HubRadius = 92;
     private const double RingInner = HubRadius + 6;
     private const double GapDegrees = 1.6;
-    private const double ThumbRadius = 150;
-    private const double LabelRadius = 199;
-    private const double DotsRadius = 110;
+    /// <summary>Where each slice's cover + label + dots group is centred (middle of the ring).</summary>
+    private const double ContentRadius = 154;
 
     private readonly List<SliceGroup> _slices = new();
     private readonly Image _hubImage;
@@ -45,13 +45,23 @@ public sealed class WheelView : Canvas
     /// have one parent, so the labels must never be put into a second, new panel).</summary>
     private readonly StackPanel _hubTexts = new() { Width = 150 };
     private readonly TextBlock _hubHint;
+    /// <summary>Invisible text that screen readers read out when the highlighted slice or image changes.</summary>
+    private readonly TextBlock _announce = PicPaste.Interop.Announcer.CreateLiveRegion();
     private int _highlight = -1;
+
+    // ---- Flick light: a soft accent beam that follows the mouse around the ring --------------
+    private readonly Path _light = new() { IsHitTestVisible = false, Opacity = 0 };
+    private readonly RotateTransform _lightRotate = new(0, Radius, Radius);
+    private double _lightAngle, _lightTarget, _lightOpacityTarget;
+    private bool _lightRendering;
+    private TimeSpan _lastFrame;
 
     private sealed class SliceGroup
     {
         public required Canvas Root;
         public required Path Wedge;
-        public required Ellipse Thumb;
+        public required Border Thumb;
+        public required Image ThumbImage;
         public required TextBlock Plus;
         public required TextBlock Label;
         public required StackPanel Dots;
@@ -64,17 +74,34 @@ public sealed class WheelView : Canvas
         Height = Diameter;
         ClipToBounds = false;
         Background = Brushes.Transparent;   // so the whole disc area receives mouse events
+        System.Windows.Automation.AutomationProperties.SetName(this,
+            "Image wheel. Point at a slice or press 1 to 8, scroll or use the arrow keys to flip through its images, Enter pastes, Escape closes.");
 
         var disc = new Ellipse { Width = Diameter, Height = Diameter, StrokeThickness = 1 };
         disc.SetResourceReference(Shape.FillProperty, "PP.SurfaceTranslucent");
         disc.SetResourceReference(Shape.StrokeProperty, "PP.Border");
         Children.Add(disc);
 
+        // The beam is drawn pointing up and turned with _lightRotate. A horizontal opacity mask makes it brightest
+        // on its centre line and fade out sideways, so it reads as light, not as a second highlight shape.
+        _light.SetResourceReference(Shape.FillProperty, "PP.Accent");
+        _light.RenderTransform = _lightRotate;
+        _light.OpacityMask = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5),
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.0),
+                new GradientStop(Color.FromArgb(150, 0, 0, 0), 0.5),
+                new GradientStop(Color.FromArgb(0, 0, 0, 0), 1.0),
+            },
+        };
+
         // Hub (drawn last, on top of the slices).
         _hubImage = new Image { Width = 92, Height = 92, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(_hubImage, BitmapScalingMode.HighQuality);
         _hubName = MakeText(12, FontWeights.SemiBold, "PP.Text", 150);
-        _hubInfo = MakeText(11, FontWeights.Normal, "PP.SubText", 150);
+        _hubInfo = MakeText(12, FontWeights.Normal, "PP.SubText", 150);
         _hubName.TextAlignment = TextAlignment.Center;
         _hubInfo.TextAlignment = TextAlignment.Center;
         _hubTexts.Children.Add(_hubName);
@@ -102,6 +129,13 @@ public sealed class WheelView : Canvas
         _slices.Clear();
         _highlight = -1;
         int n = slices.Count;
+        if (n > 0)
+        {
+            // Beam a little wider than one slice, across the ring (under the covers and labels).
+            double half = 360.0 / n * 0.75;
+            _light.Data = Wedge(-half, half, RingInner, Radius - 4);
+            Children.Add(_light);
+        }
         for (int i = 0; i < n; i++)
         {
             var g = BuildSlice(i, n, slices[i]);
@@ -125,7 +159,7 @@ public sealed class WheelView : Canvas
             // Bring to front so the grown slice overlaps its neighbours, but keep the hub on top.
             var root = _slices[index].Root;
             Children.Remove(root);
-            Children.Insert(Children.Count - 4, root);
+            Children.Insert(Children.Count - 5, root);   // hub, image, texts, hint and the live region stay on top
         }
     }
 
@@ -136,8 +170,7 @@ public sealed class WheelView : Canvas
         var g = _slices[index];
         g.Data.Image = image;
         g.Data.Position = position;
-        if (image is null) g.Thumb.SetResourceReference(Shape.FillProperty, "PP.HoverFill");
-        else g.Thumb.Fill = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        g.ThumbImage.Source = image;
         g.Plus.Visibility = image is null ? Visibility.Visible : Visibility.Collapsed;
         BuildDots(g);
     }
@@ -151,6 +184,11 @@ public sealed class WheelView : Canvas
         _hubHint.Text = hint ?? "";
         _hubHint.Visibility = string.IsNullOrEmpty(hint) ? Visibility.Collapsed : Visibility.Visible;
         _hubImage.Visibility = image is null ? Visibility.Collapsed : Visibility.Visible;
+
+        string spoken = !string.IsNullOrEmpty(fileName)
+            ? $"{sliceName}: {fileName}{(string.IsNullOrEmpty(position) ? "" : ", " + position.Replace(" / ", " of "))}"
+            : string.IsNullOrEmpty(sliceName) ? (hint ?? "").Replace("\n", " ") : $"{sliceName}. {(hint ?? "").Replace("\n", " ")}";
+        PicPaste.Interop.Announcer.Announce(_announce, spoken);
     }
 
     public void SetHubImage(ImageSource? image)
@@ -166,6 +204,123 @@ public sealed class WheelView : Canvas
     {
         if (_slices.Count == 0) return -1;
         return WheelGeometry.SliceAt(p.X - Radius, p.Y - Radius, _slices.Count, deadZone);
+    }
+
+    // ------------------------------------------------------------------ flick light
+
+    /// <summary>The mouse points in this direction (degrees, 0 = up, clockwise) outside the dead zone.</summary>
+    public void PointAt(double angleDegrees) => SetLight(angleDegrees, 1);
+
+    /// <summary>A slice was chosen with the keyboard: the light settles on its centre line.</summary>
+    public void PointAtSlice(int index)
+    {
+        if (index < 0 || index >= _slices.Count) { PointNone(); return; }
+        SetLight(PicPaste.Core.Wheel.WheelGeometry.SliceCenterAngle(index, _slices.Count), 1);
+    }
+
+    /// <summary>The mouse is back in the middle (or the wheel closed): the light fades out where it is.</summary>
+    public void PointNone() => SetLight(_lightTarget, 0);
+
+    /// <summary>Stops the light where it is (paste send-off): it then fades out with the rest of the wheel.</summary>
+    public void FreezeLight() => StopLight();
+
+    /// <summary>Hides the light at once (when the wheel opens again).</summary>
+    public void ResetLight()
+    {
+        StopLight();
+        _lightOpacityTarget = 0;
+        _light.Opacity = 0;
+    }
+
+    private void SetLight(double angle, double opacity)
+    {
+        bool wasDark = _light.Opacity < 0.02;
+        _lightTarget = angle;
+        _lightOpacityTarget = opacity;
+        if (!Theme.ThemeService.AnimationsEnabled)
+        {
+            // Windows animations off (or high contrast): no moving light; the slice highlight carries the state.
+            _light.Opacity = 0;
+            return;
+        }
+        if (wasDark && opacity > 0) { _lightAngle = angle; _lightRotate.Angle = angle; }   // appear in place, don't sweep in
+        if (!_lightRendering)
+        {
+            _lightRendering = true;
+            _lastFrame = TimeSpan.Zero;
+            CompositionTarget.Rendering += OnLightFrame;
+        }
+    }
+
+    /// <summary>One frame of the light: ease toward the pointer; stop redrawing once it has settled.</summary>
+    private void OnLightFrame(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        double dt = _lastFrame == TimeSpan.Zero ? 1.0 / 60 : Math.Min(0.05, (now - _lastFrame).TotalSeconds);
+        if (dt <= 0) return;   // WPF can report the same frame twice
+        _lastFrame = now;
+
+        _lightAngle = PicPaste.Core.Wheel.WheelMotion.ApproachAngle(_lightAngle, _lightTarget, dt);
+        _lightRotate.Angle = _lightAngle;
+        // Fade in quickly, fade out a touch slower so the light doesn't flicker when the mouse crosses the middle.
+        double tau = _lightOpacityTarget > _light.Opacity ? 0.03 : 0.06;
+        _light.Opacity = PicPaste.Core.Wheel.WheelMotion.Approach(_light.Opacity, _lightOpacityTarget, dt, tau);
+
+        bool settled = Math.Abs(PicPaste.Core.Wheel.WheelMotion.ShortestDelta(_lightAngle, _lightTarget)) < 0.1 &&
+                       Math.Abs(_light.Opacity - _lightOpacityTarget) < 0.01;
+        if (settled)
+        {
+            _lightRotate.Angle = _lightTarget;
+            _light.Opacity = _lightOpacityTarget;
+            StopLight();
+        }
+    }
+
+    private void StopLight()
+    {
+        if (!_lightRendering) return;
+        _lightRendering = false;
+        CompositionTarget.Rendering -= OnLightFrame;
+    }
+
+    /// <summary>
+    /// Paste send-off: the centre image shrinks toward the mouse (<paramref name="toward"/>, relative to the wheel
+    /// centre) while the window fades, so every paste visibly "goes". Runs alongside the paste, never before it.
+    /// </summary>
+    public void SendOff(Vector toward, Duration duration)
+    {
+        var scale = new ScaleTransform(1, 1);
+        var move = new TranslateTransform();
+        _hubImage.RenderTransformOrigin = new Point(0.5, 0.5);
+        _hubImage.RenderTransform = new TransformGroup { Children = { scale, move } };
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };   // exits accelerate away
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0.4, duration) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 0.4, duration) { EasingFunction = ease });
+        move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, toward.X * 0.7, duration) { EasingFunction = ease });
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, toward.Y * 0.7, duration) { EasingFunction = ease });
+    }
+
+    /// <summary>Puts the centre image back after a send-off or slide (when the wheel opens again).</summary>
+    public void ResetHubMotion()
+    {
+        _hubImage.BeginAnimation(OpacityProperty, null);
+        _hubImage.Opacity = 1;
+        _hubImage.RenderTransform = Transform.Identity;
+    }
+
+    /// <summary>
+    /// The centre image just changed by scrolling: it slides in from the scroll direction (a few points) and fades
+    /// up, so the order of a slice's images can be felt. 120 ms; skipped when Windows animations are off.
+    /// </summary>
+    public void NudgeHub(int direction)
+    {
+        if (!Theme.ThemeService.AnimationsEnabled || direction == 0) return;
+        var shift = _hubImage.RenderTransform as TranslateTransform ?? new TranslateTransform();
+        _hubImage.RenderTransform = shift;
+        var d = TimeSpan.FromMilliseconds(120);
+        var ease = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4 };
+        shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(10 * direction, 0, d) { EasingFunction = ease });
+        _hubImage.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, d) { EasingFunction = ease });
     }
 
     // ------------------------------------------------------------------ input
@@ -203,42 +358,49 @@ public sealed class WheelView : Canvas
         wedge.SetResourceReference(Shape.StrokeProperty, "PP.Border");
         root.Children.Add(wedge);
 
-        // Cover thumbnail in a circle; its size depends on how wide the slice is.
-        double chord = 2 * ThumbRadius * Math.Sin(Math.PI / n);
-        double d = Math.Min(78, chord * 0.62);
-        var (tx, ty) = WheelGeometry.PointOnAxis(i, n, ThumbRadius);
-        var thumb = new Ellipse { Width = d, Height = d, StrokeThickness = 1.5 };
-        thumb.SetResourceReference(Shape.StrokeProperty, "PP.Border");
-        SetLeft(thumb, Radius + tx - d / 2);
-        SetTop(thumb, Radius + ty - d / 2);
-        root.Children.Add(thumb);
+        // Cover, label and dots form one group centred in the slice. Its size comes from the slice's width at
+        // ContentRadius, so labels stay inside their own wedge at every slice count (4-8) instead of running
+        // over the cover or past the rim.
+        double chord = 2 * ContentRadius * Math.Sin(Math.PI / n);
+        double d = Math.Min(64, chord * 0.48);
+        double labelWidth = Math.Min(96, chord * 0.85);
 
-        var plus = MakeText(d * 0.45, FontWeights.Light, "PP.SubText", d);
-        plus.Text = "+";
+        // The cover is a rounded tile showing the whole image (Uniform), so wide logos and screenshots
+        // aren't cropped the way a circle crops them.
+        var thumbImage = new Image { Stretch = Stretch.Uniform };
+        RenderOptions.SetBitmapScalingMode(thumbImage, BitmapScalingMode.HighQuality);
+        var plus = MakeText(d * 0.34, FontWeights.Normal, "PP.SubText", d);
+        plus.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        plus.Text = "\uE710";   // Add
         plus.TextAlignment = TextAlignment.Center;
-        plus.Width = d;
-        SetLeft(plus, Radius + tx - d / 2);
-        SetTop(plus, Radius + ty - d * 0.36);
-        root.Children.Add(plus);
+        plus.VerticalAlignment = VerticalAlignment.Center;
+        var thumb = new Border
+        {
+            Width = d, Height = d, CornerRadius = new CornerRadius(d * 0.22), BorderThickness = new Thickness(1),
+            Padding = new Thickness(2), HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new Grid { Children = { thumbImage, plus } },
+        };
+        thumb.SetResourceReference(Border.BackgroundProperty, "PP.HoverFill");
+        thumb.SetResourceReference(Border.BorderBrushProperty, "PP.Border");
 
-        // Label near the rim.
-        double labelWidth = Math.Min(130, 2 * LabelRadius * Math.Sin(Math.PI / n) * 0.85);
         var label = MakeText(12, FontWeights.SemiBold, "PP.Text", labelWidth);
         label.Text = data.IsPlaceholder && string.IsNullOrEmpty(data.Label) ? "Add images" : data.Label;
         label.Width = labelWidth;
         label.TextAlignment = TextAlignment.Center;
-        var (lx, ly) = WheelGeometry.PointOnAxis(i, n, LabelRadius);
-        SetLeft(label, Radius + lx - labelWidth / 2);
-        SetTop(label, Radius + ly - 9);
-        root.Children.Add(label);
+        label.Margin = new Thickness(0, 4, 0, 0);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
 
         // Dots: how many images the slice holds (and which one is showing).
-        var dots = new StackPanel { Orientation = Orientation.Horizontal };
-        var (dx, dy) = WheelGeometry.PointOnAxis(i, n, DotsRadius);
-        dots.Tag = (Radius + dx, Radius + dy);
-        root.Children.Add(dots);
+        var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 13, Margin = new Thickness(0, 3, 0, 0) };
 
-        var g = new SliceGroup { Root = root, Wedge = wedge, Thumb = thumb, Plus = plus, Label = label, Dots = dots, Data = data };
+        var group = new StackPanel { Width = labelWidth, Children = { thumb, label, dots } };
+        group.Measure(new Size(labelWidth, double.PositiveInfinity));
+        var (gx, gy) = WheelGeometry.PointOnAxis(i, n, ContentRadius);
+        SetLeft(group, Radius + gx - labelWidth / 2);
+        SetTop(group, Radius + gy - group.DesiredSize.Height / 2);
+        root.Children.Add(group);
+
+        var g = new SliceGroup { Root = root, Wedge = wedge, Thumb = thumb, ThumbImage = thumbImage, Plus = plus, Label = label, Dots = dots, Data = data };
         ApplyStyle(g, false);
         return g;
     }
@@ -252,7 +414,7 @@ public sealed class WheelView : Canvas
         {
             for (int k = 0; k < count; k++)
             {
-                var dot = new Ellipse { Width = 5, Height = 5, Margin = new Thickness(1.5, 0, 1.5, 0) };
+                var dot = new Ellipse { Width = 5, Height = 5, Margin = new Thickness(1.5, 0, 1.5, 0), VerticalAlignment = VerticalAlignment.Center };
                 dot.SetResourceReference(Shape.FillProperty, k == g.Data.Position ? "PP.Accent" : "PP.SubText");
                 if (k != g.Data.Position) dot.Opacity = 0.55;
                 g.Dots.Children.Add(dot);
@@ -260,26 +422,39 @@ public sealed class WheelView : Canvas
         }
         else
         {
-            var t = MakeText(10, FontWeights.SemiBold, "PP.SubText", 60);
+            var t = MakeText(11, FontWeights.SemiBold, "PP.SubText", 60);
             t.Text = $"{g.Data.Position + 1}/{count}";
             g.Dots.Children.Add(t);
         }
-        g.Dots.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var (cx, cy) = ((double, double))g.Dots.Tag;
-        SetLeft(g.Dots, cx - g.Dots.DesiredSize.Width / 2);
-        SetTop(g.Dots, cy - g.Dots.DesiredSize.Height / 2);
     }
 
     private void ApplyStyle(SliceGroup g, bool highlighted)
     {
         var scale = (ScaleTransform)g.Root.RenderTransform;
-        scale.ScaleX = scale.ScaleY = highlighted ? 1.06 : 1.0;
+        double to = highlighted ? 1.06 : 1.0;
+        if (Theme.ThemeService.AnimationsEnabled && highlighted)
+        {
+            // Grow in 110 ms with a gentle deceleration. Losing the highlight snaps back to size at once, together
+            // with the fill and glow, so the old slice never pokes past the rim uncoloured; the light carries the motion.
+            var anim = new DoubleAnimation(to, TimeSpan.FromMilliseconds(110))
+            {
+                EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4 },
+            };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+        }
+        else
+        {
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            scale.ScaleX = scale.ScaleY = to;
+        }
         g.Wedge.SetResourceReference(Shape.FillProperty, highlighted ? "PP.SliceHover" : "PP.SliceFill");
         if (highlighted && !SystemParameters.HighContrast && TryFindResource("PP.AccentColor") is Color accent)
             g.Wedge.Effect = new DropShadowEffect { Color = accent, BlurRadius = 22, ShadowDepth = 0, Opacity = 0.85 };
         else
             g.Wedge.Effect = null;
-        g.Label.SetResourceReference(TextBlock.ForegroundProperty, highlighted ? "PP.Text" : "PP.SubText");
+        g.Label.SetResourceReference(TextBlock.ForegroundProperty, highlighted ? "PP.SliceHoverText" : "PP.SubText");
     }
 
     private void AddHub()
@@ -303,6 +478,10 @@ public sealed class WheelView : Canvas
         SetTop(_hubHint, Radius - 20);
         _hubHint.Width = 140;
         Children.Add(_hubHint);
+
+        SetLeft(_announce, Radius);
+        SetTop(_announce, Radius);
+        Children.Add(_announce);
     }
 
     private static Geometry Wedge(double fromDeg, double toDeg, double r1, double r2)

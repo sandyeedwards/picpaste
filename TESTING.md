@@ -28,7 +28,7 @@ Log file: `%LOCALAPPDATA%\PicPaste\logs\picpaste.log`. It records open times ("W
       from `HKCU\...\Run`.
 - [ ] Office defaults: put `picpaste.defaults.json` (from the sample) next to the exe, delete `%APPDATA%\PicPaste`,
       and start. Folders, hotkey, style and wheel come from the file. Changing them afterwards sticks.
-- [ ] Hotkey conflict: have another app take Ctrl+Alt+Space (or set the same hotkey in another tool). Start
+- [ ] Hotkey conflict: have another app take Ctrl+Alt+Z (or set the same hotkey in another tool). Start
       PicPaste: Settings opens with a yellow message. Pick another hotkey: it works.
 
 ## B. Wheel ⚠

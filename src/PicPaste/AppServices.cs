@@ -10,7 +10,8 @@ namespace PicPaste;
 /// <summary>App-level actions the windows can trigger (implemented by App).</summary>
 public interface IAppCommands
 {
-    void OpenWheelEditor();
+    /// <summary>Opens the wheel editor; <paramref name="selectSlice"/> picks the slice to edit (-1 = keep).</summary>
+    void OpenWheelEditor(int selectSlice = -1);
     void OpenSettings();
     void OpenLibraryFolder();
     void ShowInFolder(string path);

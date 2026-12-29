@@ -38,8 +38,11 @@ public sealed class ThemeService
 
     public event Action? Changed;
 
-    /// <summary>True when Windows "Show animations in Windows" is on.</summary>
-    public static bool AnimationsEnabled => SystemParameters.ClientAreaAnimation;
+    /// <summary>
+    /// True when PicPaste may animate: Windows "Animation effects" is on and high contrast is off.
+    /// Every animation in the app checks this, so both settings turn all motion off together.
+    /// </summary>
+    public static bool AnimationsEnabled => SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
 
     public void Apply()
     {
@@ -54,6 +57,7 @@ public sealed class ThemeService
             r["PP.SurfaceTranslucent"] = SystemColors.WindowBrush;
             r["PP.SliceFill"] = SystemColors.WindowBrush;
             r["PP.SliceHover"] = SystemColors.HighlightBrush;
+            r["PP.SliceHoverText"] = SystemColors.HighlightTextBrush;   // readable on the Highlight fill
             r["PP.Text"] = SystemColors.WindowTextBrush;
             r["PP.SubText"] = SystemColors.WindowTextBrush;
             r["PP.Border"] = SystemColors.WindowTextBrush;
@@ -61,6 +65,8 @@ public sealed class ThemeService
             r["PP.AccentColor"] = SystemColors.HighlightColor;
             r["PP.SelectedFill"] = SystemColors.HighlightBrush;
             r["PP.HoverFill"] = SystemColors.ControlBrush;
+            r["PP.WarningFill"] = SystemColors.WindowBrush;
+            r["PP.WarningBorder"] = SystemColors.WindowTextBrush;
         }
         else if (IsDark)
         {
@@ -69,12 +75,15 @@ public sealed class ThemeService
             r["PP.SliceFill"] = Brush(0x40, 0x3A, 0x3A, 0x44);
             r["PP.SliceHover"] = new SolidColorBrush(Color.FromArgb(0x55, Accent.R, Accent.G, Accent.B)).Frozen();
             r["PP.Text"] = Brush(0xFF, 0xF2, 0xF2, 0xF5);
+            r["PP.SliceHoverText"] = Brush(0xFF, 0xF2, 0xF2, 0xF5);
             r["PP.SubText"] = Brush(0xFF, 0xA8, 0xA8, 0xB3);
             r["PP.Border"] = Brush(0x50, 0xFF, 0xFF, 0xFF);
             r["PP.Accent"] = new SolidColorBrush(Accent).Frozen();
             r["PP.AccentColor"] = Accent;
             r["PP.SelectedFill"] = new SolidColorBrush(Color.FromArgb(0x66, Accent.R, Accent.G, Accent.B)).Frozen();
             r["PP.HoverFill"] = Brush(0x30, 0xFF, 0xFF, 0xFF);
+            r["PP.WarningFill"] = Brush(0xFF, 0x43, 0x35, 0x19);
+            r["PP.WarningBorder"] = Brush(0xFF, 0x9D, 0x7A, 0x1F);
         }
         else
         {
@@ -83,12 +92,15 @@ public sealed class ThemeService
             r["PP.SliceFill"] = Brush(0x50, 0xFF, 0xFF, 0xFF);
             r["PP.SliceHover"] = new SolidColorBrush(Color.FromArgb(0x45, Accent.R, Accent.G, Accent.B)).Frozen();
             r["PP.Text"] = Brush(0xFF, 0x1A, 0x1A, 0x1F);
+            r["PP.SliceHoverText"] = Brush(0xFF, 0x1A, 0x1A, 0x1F);
             r["PP.SubText"] = Brush(0xFF, 0x5C, 0x5C, 0x66);
             r["PP.Border"] = Brush(0x30, 0x00, 0x00, 0x00);
             r["PP.Accent"] = new SolidColorBrush(Accent).Frozen();
             r["PP.AccentColor"] = Accent;
             r["PP.SelectedFill"] = new SolidColorBrush(Color.FromArgb(0x50, Accent.R, Accent.G, Accent.B)).Frozen();
             r["PP.HoverFill"] = Brush(0x18, 0x00, 0x00, 0x00);
+            r["PP.WarningFill"] = Brush(0xFF, 0xFF, 0xF4, 0xCE);
+            r["PP.WarningBorder"] = Brush(0xFF, 0xE0, 0xB0, 0x00);
         }
         Changed?.Invoke();
     }

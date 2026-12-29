@@ -19,7 +19,14 @@ public readonly record struct HotkeySpec(HotkeyModifiers Modifiers, int VirtualK
 {
     public const int VK_SPACE = 0x20;
 
-    public static HotkeySpec Default { get; } = new(HotkeyModifiers.Ctrl | HotkeyModifiers.Alt, VK_SPACE);
+    public const int VK_Z = 0x5A;
+
+    /// <summary>
+    /// The out-of-the-box hotkey: Ctrl+Alt+Z. Three neighbouring keys under the left hand, pressed at once.
+    /// Chosen because common apps don't use it (unlike Ctrl+Shift+Z = Redo, Ctrl+Alt+V = Paste Special,
+    /// Ctrl+Shift+V = paste as text); Ctrl+Alt+Space, the first default, is often taken by other tools.
+    /// </summary>
+    public static HotkeySpec Default { get; } = new(HotkeyModifiers.Ctrl | HotkeyModifiers.Alt, VK_Z);
 
     /// <summary>A usable hotkey needs at least one of Ctrl/Alt/Win (Shift alone would block typing).</summary>
     public bool IsValid =>

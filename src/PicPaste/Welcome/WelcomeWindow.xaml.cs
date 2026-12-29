@@ -12,6 +12,7 @@ public partial class WelcomeWindow : Window
     {
         _openFolder = openFolder;
         InitializeComponent();
+        PicPaste.Theme.TextScale.Apply(this);   // follow Windows "Text size"
         HotkeyRun.Text = hotkey;
         FolderRun.Text = libraryFolder;
     }

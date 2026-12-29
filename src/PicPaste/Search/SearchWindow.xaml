@@ -17,11 +17,11 @@
                            Margin="12,0,0,0" VerticalAlignment="Center" FontSize="14"
                            Foreground="{DynamicResource PP.SubText}" />
             </Grid>
-            <TextBlock DockPanel.Dock="Bottom" Margin="2,6,0,0" FontSize="11" Foreground="{DynamicResource PP.SubText}"
+            <TextBlock x:Name="Footer" DockPanel.Dock="Bottom" Margin="2,6,0,0" FontSize="12" Foreground="{DynamicResource PP.SubText}"
                        Text="Enter paste · Shift+Enter copy · Esc close · right-click for more" />
 
             <Grid>
-                <controls:ThumbGrid x:Name="Results" />
+                <controls:ThumbGrid x:Name="Results" AutomationProperties.Name="Images" />
                 <!-- Empty library -->
                 <StackPanel x:Name="EmptyPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
                     <TextBlock Text="No images yet" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"

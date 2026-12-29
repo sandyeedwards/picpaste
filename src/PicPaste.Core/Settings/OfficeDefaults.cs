@@ -8,7 +8,7 @@ namespace PicPaste.Core.Settings;
 /// Example:
 /// {
 ///   "libraryFolders": [ "\\\\server\\share\\PicPaste" ],
-///   "hotkey": "Ctrl+Alt+Space",
+///   "hotkey": "Ctrl+Alt+Z",
 ///   "pickerStyle": "Wheel",
 ///   "updateFolder": "\\\\server\\share\\PicPaste\\app",   (or "updateUrl": "https://…")
 ///   "wheel": { ...same shape as wheel.json... }

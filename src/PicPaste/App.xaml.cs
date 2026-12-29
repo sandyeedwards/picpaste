@@ -64,7 +64,7 @@ public partial class App : Application, IAppCommands
         AppPaths.EnsureFolders();
         Log.Init(AppPaths.LogFolder);
         InstallExceptionHandlers();
-        Log.Info($"PicPaste {Version} starting ({AppPaths.ExePath})");
+        Log.Info($"PicPaste {Version} starting ({AppPaths.ExePath}){(Interop.PackageInfo.IsPackaged ? " as an MSIX package" : "")}");
 
         if (!AcquireSingleInstance(e.Args.Contains("--after-update")))
         {
@@ -215,12 +215,12 @@ public partial class App : Application, IAppCommands
         var s = _services!.Settings.Current;
 
         if (PickerUiRules.ShowWheelUi(s.PickerStyle))
-            menu.Items.Add(Item("Edit wheel…", OpenWheelEditor));
+            menu.Items.Add(Item("Edit wheel…", () => OpenWheelEditor()));
         menu.Items.Add(Item("Open library folder", OpenLibraryFolder));
         menu.Items.Add(Item("Settings", OpenSettings));
 
         var startup = new MenuItem { Header = "Start with Windows", IsCheckable = true, IsChecked = StartupRegistration.IsEnabled };
-        startup.Click += (_, _) => StartupRegistration.Set(startup.IsChecked);
+        startup.Click += (_, _) => { if (StartupRegistration.Set(startup.IsChecked) is { } problem) Notify(problem); };
         menu.Items.Add(startup);
 
         if (_update?.Available is { } v)
@@ -249,13 +249,16 @@ public partial class App : Application, IAppCommands
 
     // ------------------------------------------------------------------ IAppCommands
 
-    public void OpenWheelEditor()
+    public void OpenWheelEditor(int selectSlice = -1)
     {
         if (_services is null) return;
-        if (_editorWindow is { IsLoaded: true }) { _editorWindow.Activate(); return; }
-        _editorWindow = new WheelEditorWindow(_services);
-        _editorWindow.Closed += (_, _) => _editorWindow = null;
-        _editorWindow.Show();
+        if (_editorWindow is not { IsLoaded: true })
+        {
+            _editorWindow = new WheelEditorWindow(_services);
+            _editorWindow.Closed += (_, _) => _editorWindow = null;
+            _editorWindow.Show();
+        }
+        if (selectSlice >= 0) _editorWindow.ShowSlice(selectSlice);
         _editorWindow.Activate();
     }
 

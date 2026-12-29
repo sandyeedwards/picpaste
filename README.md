@@ -2,7 +2,7 @@
 
 Paste your favourite images into any chat or email with one hotkey.
 
-PicPaste runs quietly in the system tray. Press **Ctrl+Alt+Space** in Teams, Outlook, Slack, Word or a
+PicPaste runs quietly in the system tray. Press **Ctrl+Alt+Z** in Teams, Outlook, Slack, Word or a
 browser, pick an image, and it's pasted right where you were typing.
 
 ---
@@ -44,13 +44,13 @@ The wheel opens around your mouse pointer. Each slice holds one or more images. 
 of the highlighted image.
 
 **Hold (fastest):**
-1. Press and **keep holding** Ctrl+Alt+Space.
+1. Press and **keep holding** Ctrl+Alt+Z.
 2. Move the mouse toward a slice.
 3. Roll the **mouse scroll wheel** to cycle through the images in that slice (the dots show how many there are).
 4. **Let go** of the keys to paste. Let go with the mouse in the middle to cancel.
 
 **Tap:**
-1. Press Ctrl+Alt+Space and let go quickly. The wheel stays open.
+1. Press Ctrl+Alt+Z and let go quickly. The wheel stays open.
 2. **Click** a slice to paste its image. Or press **1–8** to pick a slice, **← / →** to change the image,
    and **Enter** to paste. You can also use **↑ / ↓** to move around the wheel.
 3. **Esc** or clicking outside closes it.
@@ -90,6 +90,9 @@ to another folder in the library, PicPaste finds it again automatically.
 
 Settings > **Hotkey**: click the box and press the combination you want (it must include Ctrl, Alt or Win).
 If another app already uses it, PicPaste tells you and keeps the old one.
+
+The default, **Ctrl+Alt+Z**, isn't used by common apps. If you pick your own, avoid combinations your other
+programs use, such as Ctrl+Shift+Z (Redo) or Ctrl+Alt+V (Paste Special).
 
 ## 8. Start with Windows
 

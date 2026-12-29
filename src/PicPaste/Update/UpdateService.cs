@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using PicPaste.Core.Update;
+using PicPaste.Interop;
 using PicPaste.Logging;
 using PicPaste.Settings;
 
@@ -28,6 +29,9 @@ namespace PicPaste.Update;
 /// checksum verified; only then does the tray menu show "Update available". Nothing pops up.
 /// Installing: rename the running exe to .old, copy the new one in, start it, quit. The .old file is deleted
 /// at the next start.
+///
+/// The MSIX package (the signed Prologue build) never uses this: Windows App Installer updates it from the
+/// network share instead, and its exe folder is read-only.
 /// </summary>
 public sealed class UpdateService
 {
@@ -76,6 +80,7 @@ public sealed class UpdateService
 
     public void Start()
     {
+        if (PackageInfo.IsPackaged) { Log.Info("Updates: handled by Windows App Installer (MSIX package)"); return; }
         if (Source is null) { Log.Info("Updates: no update source configured"); return; }
         Log.Info("Updates: checking " + Source);
         _timer.Start();
@@ -188,6 +193,7 @@ public sealed class UpdateService
     /// <summary>Startup: delete the previous exe and any staged download (it's either installed or stale).</summary>
     public static void CleanupOldExe()
     {
+        if (PackageInfo.IsPackaged) return;
         try
         {
             var old = AppPaths.ExePath + ".old";

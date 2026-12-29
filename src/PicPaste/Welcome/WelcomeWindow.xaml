@@ -7,7 +7,7 @@
         Background="{DynamicResource PP.Surface}" Foreground="{DynamicResource PP.Text}">
     <StackPanel Margin="24">
         <TextBlock Text="Welcome to PicPaste" FontSize="22" FontWeight="SemiBold" />
-        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Opacity="0.8"
+        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource PP.SubText}"
                    Text="Paste your favourite images into any chat or email with one hotkey. PicPaste lives in the system tray." />
 
         <TextBlock Text="The hotkey" FontWeight="SemiBold" Margin="0,18,0,4" />
@@ -37,7 +37,7 @@
                 <TextBlock x:Name="FolderRun" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
         </Border>
-        <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Opacity="0.8">
+        <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PP.SubText}">
             Subfolders become wheel slices and search tags. PNG, JPG, GIF, WEBP and BMP work.
             To add a shared or OneDrive folder too, use Settings.
         </TextBlock>

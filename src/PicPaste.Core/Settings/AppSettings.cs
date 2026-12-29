@@ -27,7 +27,7 @@ public sealed class AppSettings
 {
     public PickerStyle PickerStyle { get; set; } = PickerStyle.Wheel;
 
-    /// <summary>Hotkey in text form, e.g. "Ctrl+Alt+Space". Parsed with <see cref="HotkeySpec.TryParse"/>.</summary>
+    /// <summary>Hotkey in text form, e.g. "Ctrl+Alt+Z". Parsed with <see cref="HotkeySpec.TryParse"/>.</summary>
     public string Hotkey { get; set; } = HotkeySpec.Default.ToString();
 
     /// <summary>Library folders. Empty means "just the default folder".</summary>
@@ -39,6 +39,9 @@ public sealed class AppSettings
 
     /// <summary>True once the welcome screen has been shown (it never shows again).</summary>
     public bool WelcomeShown { get; set; }
+
+    /// <summary>True once the one-time "That's PicPaste" note after the very first paste has been shown.</summary>
+    public bool FirstPasteNoted { get; set; }
 
     /// <summary>Last time we looked for an update (UTC).</summary>
     public DateTime? LastUpdateCheckUtc { get; set; }
@@ -58,6 +61,7 @@ public sealed class AppSettings
         ThumbnailSize = ThumbnailSize,
         RestorePreviousClipboard = RestorePreviousClipboard,
         WelcomeShown = WelcomeShown,
+        FirstPasteNoted = FirstPasteNoted,
         LastUpdateCheckUtc = LastUpdateCheckUtc,
     };
 }

@@ -173,6 +173,7 @@ public partial class ThumbGrid : UserControl
             cell.IsSelected = true;
             Rows.ScrollIntoView(_rows[cell.Row]);
             PlayIfGif(cell);
+            PicPaste.Interop.Announcer.Announce(LiveRegion, $"{cell.ToolTip}, {index + 1} of {_cells.Count}");
         }
         SelectionChanged?.Invoke(SelectedItem);
     }

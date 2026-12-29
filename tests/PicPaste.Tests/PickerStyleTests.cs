@@ -91,11 +91,19 @@ public class PickerStyleTests
 
 public class HotkeyTests
 {
+    [Fact]
+    public void DefaultIsCtrlAltZ()
+    {
+        Assert.Equal("Ctrl+Alt+Z", HotkeySpec.Default.ToString());
+        Assert.Equal("Ctrl+Alt+Z", new AppSettings().Hotkey);
+    }
+
     [Theory]
     [InlineData("Ctrl+Alt+Space", "Ctrl+Alt+Space")]
     [InlineData("alt + ctrl + space", "Ctrl+Alt+Space")]
     [InlineData("Win+Shift+F9", "Shift+Win+F9")]
     [InlineData("Ctrl+P", "Ctrl+P")]
+    [InlineData("shift+ctrl+z", "Ctrl+Shift+Z")]
     public void ParsesAndFormats(string input, string expected)
     {
         Assert.True(HotkeySpec.TryParse(input, out var hk));

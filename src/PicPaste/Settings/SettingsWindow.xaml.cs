@@ -29,6 +29,7 @@ public partial class SettingsWindow : Window
         _app = app;
         _hotkey = hotkey;
         InitializeComponent();
+        PicPaste.Theme.TextScale.Apply(this);   // follow Windows "Text size"
         for (int n = WheelLayout.MinSlices; n <= WheelLayout.MaxSlices; n++) SliceCountBox.Items.Add(n);
         VersionText.Text = "PicPaste " + App.Version.ToString(3);
         _app.Settings.Changed += OnSettingsChanged;
@@ -224,7 +225,13 @@ public partial class SettingsWindow : Window
     private void Startup_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        StartupRegistration.Set(StartWithWindows.IsChecked == true);
+        if (StartupRegistration.Set(StartWithWindows.IsChecked == true) is { } problem)
+        {
+            MessageBox.Show(this, problem, "PicPaste", MessageBoxButton.OK, MessageBoxImage.Information);
+            _loading = true;
+            StartWithWindows.IsChecked = StartupRegistration.IsEnabled;
+            _loading = false;
+        }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
