@@ -1,10 +1,12 @@
-<Window x:Class="PicPaste.Welcome.WelcomeWindow"
+﻿<Window x:Class="PicPaste.Welcome.WelcomeWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Welcome to PicPaste"
         Width="520" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource PP.Surface}" Foreground="{DynamicResource PP.Text}">
+    <!-- Scrolls instead of running off small or scaled screens (the window is capped to the work area). -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
     <StackPanel Margin="24">
         <TextBlock Text="Welcome to PicPaste" FontSize="22" FontWeight="SemiBold" />
         <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource PP.SubText}"
@@ -44,4 +46,5 @@
 
         <Button Content="Got it" HorizontalAlignment="Right" Padding="24,6" Margin="0,20,0,0" IsDefault="True" Click="Ok_Click" />
     </StackPanel>
+    </ScrollViewer>
 </Window>

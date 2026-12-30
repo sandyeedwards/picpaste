@@ -28,13 +28,18 @@ public sealed class ThumbnailService : IDisposable
 {
     /// <summary>One size for everything: big enough for the large search grid and the wheel hub at 200% DPI.</summary>
     public const int PixelSize = 256;
-    private const int MemoryCapacity = 800;
+    /// <summary>
+    /// Memory budget for thumbnails kept ready (about 240 at 256 px). Enough for every wheel cover plus what Search
+    /// shows; older ones fall back to the fast disk cache. Capped by bytes so a day of browsing stays small.
+    /// </summary>
+    private const long MemoryBudgetBytes = 64L * 1024 * 1024;
     private const int WorkerCount = 2;
 
     private readonly Dispatcher _ui;
     private readonly string _diskFolder;
     private readonly Dictionary<string, LinkedListNode<(string Key, BitmapSource Image)>> _memory = new();
     private readonly LinkedList<(string Key, BitmapSource Image)> _lru = new();
+    private long _memoryBytes;
     private readonly object _memGate = new();
     private readonly BlockingCollection<Request> _queue = new(new ConcurrentStack<Request>()); // newest first: what's on screen now
     private readonly ConcurrentDictionary<string, List<Action<BitmapSource?>>> _pending = new();
@@ -62,20 +67,28 @@ public sealed class ThumbnailService : IDisposable
 
     public static ThumbnailCacheKey KeyFor(LibraryItem item) => new(item.FullPath, item.ModifiedUtc, item.Size, PixelSize);
 
-    /// <summary>Returns the thumbnail if it's already in memory (instant), otherwise null.</summary>
-    public BitmapSource? TryGetCached(LibraryItem item)
+    /// <summary>Returns the thumbnail if it's already in memory (instant), otherwise null; marks it recently used.</summary>
+    public BitmapSource? TryGetCached(LibraryItem item) => Lookup(item, promote: true);
+
+    /// <summary>
+    /// Like <see cref="TryGetCached"/> but without marking it used. For filling whole grids, so listing the library
+    /// doesn't reorder the cache and push the wheel's covers out.
+    /// </summary>
+    public BitmapSource? PeekCached(LibraryItem item) => Lookup(item, promote: false);
+
+    private BitmapSource? Lookup(LibraryItem item, bool promote)
     {
         var key = KeyFor(item).MemoryKey;
         lock (_memGate)
         {
-            if (_memory.TryGetValue(key, out var node))
+            if (!_memory.TryGetValue(key, out var node)) return null;
+            if (promote)
             {
                 _lru.Remove(node);
                 _lru.AddFirst(node);
-                return node.Value.Image;
             }
+            return node.Value.Image;
         }
-        return null;
     }
 
     /// <summary>
@@ -131,14 +144,18 @@ public sealed class ThumbnailService : IDisposable
             if (_memory.ContainsKey(key)) return;
             var node = _lru.AddFirst((key, image));
             _memory[key] = node;
-            while (_lru.Count > MemoryCapacity)
+            _memoryBytes += BytesOf(image);
+            while (_memoryBytes > MemoryBudgetBytes && _lru.Count > 1)
             {
                 var last = _lru.Last!;
+                _memoryBytes -= BytesOf(last.Value.Image);
                 _memory.Remove(last.Value.Key);
                 _lru.RemoveLast();
             }
         }
     }
+
+    private static long BytesOf(BitmapSource image) => (long)image.PixelWidth * image.PixelHeight * 4;
 
     private BitmapSource? LoadFromDisk(ThumbnailCacheKey key)
     {

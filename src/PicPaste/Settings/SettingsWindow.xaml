@@ -1,10 +1,12 @@
-<Window x:Class="PicPaste.Settings.SettingsWindow"
+﻿<Window x:Class="PicPaste.Settings.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="PicPaste settings"
         Width="520" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource PP.Surface}" Foreground="{DynamicResource PP.Text}">
+    <!-- Scrolls instead of running off small or scaled screens (the window is capped to the work area). -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
     <StackPanel Margin="20">
         <!-- Shown when the hotkey is taken by another app -->
         <Border x:Name="Banner" Visibility="Collapsed" CornerRadius="6" Padding="10" Margin="0,0,0,14"
@@ -82,4 +84,5 @@
             <Button Content="Close" HorizontalAlignment="Right" Padding="20,5" IsCancel="True" Click="Close_Click" />
         </DockPanel>
     </StackPanel>
+    </ScrollViewer>
 </Window>

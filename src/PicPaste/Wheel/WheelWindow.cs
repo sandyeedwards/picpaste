@@ -51,6 +51,8 @@ public sealed class WheelWindow : Window, IPicker
     /// <summary>True when the wheel, library or Pinned/Recent changed since the slices were last built.</summary>
     private bool _dirty = true;
     private int _opens;
+    /// <summary>Counts opens, so a paste that finishes late never closes a wheel that was opened again since.</summary>
+    private int _openId;
 
     /// <summary>
     /// What the empty centre says. The first line is the basic how-to; the rest are real, useful moves, one per
@@ -98,7 +100,7 @@ public sealed class WheelWindow : Window, IPicker
 
         Deactivated += (_, _) => { if (IsOpen && !_pasting) Close(); };
         PreviewKeyDown += OnKey;
-        PreviewMouseWheel += (_, e) => { CycleImage(e.Delta < 0 ? 1 : -1); e.Handled = true; };
+        PreviewMouseWheel += (_, e) => { e.Handled = true; if (!_pasting) CycleImage(e.Delta < 0 ? 1 : -1); };
 
         // Rebuild when the wheel, library or Pinned/Recent change while it's open (rare, but keeps it honest);
         // otherwise just remember to rebuild on the next open.
@@ -158,6 +160,7 @@ public sealed class WheelWindow : Window, IPicker
         _view.ResetLight();
         _view.ResetHubMotion();
         _opens++;
+        _openId++;
         Opacity = 1;
         IsOpen = true;
         Show();
@@ -207,7 +210,9 @@ public sealed class WheelWindow : Window, IPicker
     private void Rebuild()
     {
         _dirty = false;
-        _slices = WheelResolver.Resolve(_app.Wheel.Layout, _app.Library.Snapshot, _app.Usage.Data);
+        // No disk checks here (`_ => false`): this runs when the hotkey is pressed, and a pinned or recent image on a
+        // disconnected share would otherwise hang the open while Windows waits for the network.
+        _slices = WheelResolver.Resolve(_app.Wheel.Layout, _app.Library.Snapshot, _app.Usage.Data, _ => false);
         _positions = _slices.Select(s => Math.Min(s.CoverIndex, Math.Max(0, s.Images.Count - 1))).ToArray();
 
         var visuals = new List<SliceVisualData>();
@@ -336,6 +341,7 @@ public sealed class WheelWindow : Window, IPicker
 
     private void OnKey(object sender, KeyEventArgs e)
     {
+        if (_pasting) { e.Handled = true; return; }   // e.g. a held Enter repeating after the paste started
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held, WPF reports Key.System
         int n = _slices.Count;
         switch (key)
@@ -382,6 +388,7 @@ public sealed class WheelWindow : Window, IPicker
 
     private void OnSliceClicked(int index)
     {
+        if (_pasting) return;
         if (index >= _slices.Count) return;
         if (_slices[index].IsEmpty)
         {
@@ -399,6 +406,9 @@ public sealed class WheelWindow : Window, IPicker
         var item = new MenuItem { Header = "Edit wheel…" };
         item.Click += (_, _) => { Close(); _app.Commands.OpenWheelEditor(index); };
         var menu = new ContextMenu { Items = { item }, PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+        // The menu takes over: letting go of the hotkey now must not paste, and the mouse must be free to reach it.
+        _release.Stop();
+        _cursorTimer.Stop();
         WindowPlacer.ReleaseCursor();
         menu.IsOpen = true;
     }
@@ -444,7 +454,8 @@ public sealed class WheelWindow : Window, IPicker
 
     private async void PasteHighlighted()
     {
-        if (HighlightedImage() is not { Item: { } item } || _ctx is null) return;
+        if (_pasting || HighlightedImage() is not { Item: { } item } || _ctx is null) return;
+        int openId = _openId;
         _pasting = true;
         _cursorTimer.Stop();
         _release.Stop();
@@ -456,6 +467,7 @@ public sealed class WheelWindow : Window, IPicker
         {
             await _app.Paste.PasteAsync(item, _ctx, hideUi: () =>
             {
+                if (openId != _openId) return;          // the wheel was opened again meanwhile: leave it alone
                 IsOpen = false;
                 if (!sendOff || _sendOffDone) Hide();   // else hidden when the send-off finishes
             });
@@ -463,9 +475,13 @@ public sealed class WheelWindow : Window, IPicker
         finally
         {
             _pasting = false;
-            IsOpen = false;
-            Opacity = 1;
-            if (IsVisible) Hide();
+            if (openId == _openId)
+            {
+                IsOpen = false;
+                Opacity = 1;
+                // Let the send-off finish (its Completed handler hides the window) rather than cutting it short.
+                if (IsVisible && (!sendOff || _sendOffDone)) Hide();
+            }
         }
     }
 }

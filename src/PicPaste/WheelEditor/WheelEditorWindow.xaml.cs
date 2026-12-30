@@ -31,6 +31,10 @@ public sealed class EditorImage : INotifyPropertyChanged
     public Visibility RemoveVisibility => CanRemove ? Visibility.Visible : Visibility.Collapsed;
     public ImageSource? Thumb { get => _thumb; set { _thumb = value; PropertyChanged?.Invoke(this, new(nameof(Thumb))); } }
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>What screen readers say for the row (WPF reads list items through ToString).</summary>
+    public override string ToString() =>
+        Image.Name + (IsCover ? ", cover" : "") + (Image.Missing ? ", missing" : "");
 }
 
 /// <summary>
@@ -49,6 +53,8 @@ public partial class WheelEditorWindow : Window
     private readonly Stack<(WheelLayout Layout, List<ImageRef> Pinned)> _undo = new();
     private IReadOnlyList<ResolvedSlice> _resolved = Array.Empty<ResolvedSlice>();
     private int _selectedSlice;
+    /// <summary>Which image of the selected slice the preview shows after scrolling (-1 = its cover).</summary>
+    private int _previewPos = -1;
     private bool _updatingUi;
     private bool _labelUndoPushed;
     private Point? _sliceDragStart;
@@ -66,6 +72,8 @@ public partial class WheelEditorWindow : Window
         Width = Math.Min(Width, work.Width * 0.95);
         Height = Math.Min(Height, work.Height * 0.95);
         PreviewHost.Child = _preview;
+        _preview.AnnounceChanges = false;   // the editor's own fields speak; the preview would talk over typing
+        _labelTimer.Tick += (_, _) => FlushLabel();
         _preview.SliceClicked += i => SelectSlice(i);
         LibraryGrid.Initialize(app.Thumbs);
         LibraryGrid.ItemContextRequested += ShowLibraryMenu;
@@ -82,6 +90,8 @@ public partial class WheelEditorWindow : Window
         _app.Library.Changed += OnLibraryChanged;
         Closed += (_, _) =>
         {
+            FlushLabel();
+            LibraryGrid.StopAnimation();   // a playing GIF would otherwise keep this closed window alive
             _app.Wheel.Changed -= OnDataChanged;
             _app.Usage.Changed -= OnDataChanged;
             _app.Library.Changed -= OnLibraryChanged;
@@ -102,7 +112,7 @@ public partial class WheelEditorWindow : Window
         try
         {
             var layout = _app.Wheel.Layout;
-            _resolved = WheelResolver.Resolve(layout, _app.Library.Snapshot, _app.Usage.Data);
+            _resolved = WheelResolver.Resolve(layout, _app.Library.Snapshot, _app.Usage.Data, _ => false);   // no disk checks on the UI thread
             _selectedSlice = Math.Clamp(_selectedSlice, 0, layout.SliceCount - 1);
             SliceCountBox.SelectedItem = layout.SliceCount;
             UndoButton.IsEnabled = _undo.Count > 0;
@@ -112,15 +122,33 @@ public partial class WheelEditorWindow : Window
         finally { _updatingUi = false; }
     }
 
+    private bool _previewRefreshQueued;
+
+    /// <summary>
+    /// A cover thumbnail arrived: redraw the preview once, after the current burst of arrivals, instead of once per
+    /// thumbnail (each redraw would ask again for every cover still loading).
+    /// </summary>
+    private void QueuePreviewRefresh()
+    {
+        if (_previewRefreshQueued) return;
+        _previewRefreshQueued = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            _previewRefreshQueued = false;
+            if (_previewPos < 0) RefreshPreview();   // don't jump back to the cover while someone is scrolling
+        });
+    }
+
     private void RefreshPreview()
     {
+        _previewPos = -1;
         var visuals = _resolved.Select(s => new SliceVisualData
         {
             Label = s.Label,
             Count = s.Images.Count,
             Position = s.CoverIndex,
             IsPlaceholder = s.IsEmpty,
-            Image = s.Cover?.Item is { } item ? ThumbFor(item, () => RefreshPreview()) : null,
+            Image = s.Cover?.Item is { } item ? ThumbFor(item, QueuePreviewRefresh) : null,
         }).ToList();
         _preview.SetSlices(visuals);
         _preview.SetHighlight(_selectedSlice);
@@ -135,7 +163,10 @@ public partial class WheelEditorWindow : Window
     {
         var resolved = _resolved[_selectedSlice];
         var slice = resolved.Source;
-        SliceTitle.Text = $"Slice {_selectedSlice + 1}";
+        SlicePicker.ItemsSource = _resolved
+            .Select((s, i) => s.Label.Length > 0 ? $"Slice {i + 1} – {s.Label}" : $"Slice {i + 1}")
+            .ToList();
+        SlicePicker.SelectedIndex = _selectedSlice;
         if (LabelBox.Text != slice.Label) LabelBox.Text = slice.Label;
         TypeBox.SelectedIndex = (int)slice.Type;
 
@@ -194,6 +225,7 @@ public partial class WheelEditorWindow : Window
 
     private void SelectSlice(int index)
     {
+        FlushLabel();   // save a label still being typed for the slice we're leaving
         _selectedSlice = index;
         _labelUndoPushed = false;
         RefreshAll();
@@ -278,12 +310,31 @@ public partial class WheelEditorWindow : Window
 
     private void Label_GotFocus(object sender, KeyboardFocusChangedEventArgs e) => _labelUndoPushed = false;
 
+    // Typing a label saves once the person pauses (400 ms), on leaving the box, or on switching slices, instead of
+    // writing wheel.json and rebuilding the whole editor on every keystroke.
+    private readonly System.Windows.Threading.DispatcherTimer _labelTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private string? _labelText;
+    private int _labelSlice = -1;
+
     private void Label_Changed(object sender, TextChangedEventArgs e)
     {
         if (_updatingUi) return;
-        var text = LabelBox.Text;
         if (!_labelUndoPushed) { PushUndo(); _labelUndoPushed = true; }   // one undo step per editing session
-        _app.Wheel.Edit(l => Current(l).Label = text);
+        _labelText = LabelBox.Text;
+        _labelSlice = _selectedSlice;
+        _labelTimer.Stop();
+        _labelTimer.Start();
+    }
+
+    private void Label_LostFocus(object sender, KeyboardFocusChangedEventArgs e) => FlushLabel();
+
+    private void FlushLabel()
+    {
+        _labelTimer.Stop();
+        if (_labelText is not { } text || _labelSlice < 0) return;
+        int slice = _labelSlice;
+        _labelText = null;
+        _app.Wheel.Edit(l => { if (slice < l.Slices.Count) l.Slices[slice].Label = text; });
     }
 
     private void Type_Changed(object sender, SelectionChangedEventArgs e)
@@ -324,6 +375,13 @@ public partial class WheelEditorWindow : Window
         if ((sender as FrameworkElement)?.DataContext is EditorImage row) Remove(row);
     }
 
+    /// <summary>"Remove" only applies to hand-picked and pinned images; folder and recent slices fill themselves.</summary>
+    private void ImagesMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (sender is ContextMenu { Items.Count: > 1 } menu && menu.Items[1] is MenuItem remove)
+            remove.IsEnabled = ImagesList.SelectedItem is EditorImage { CanRemove: true };
+    }
+
     private void RemoveSelected_Click(object sender, RoutedEventArgs e)
     {
         if (ImagesList.SelectedItem is EditorImage row) Remove(row);
@@ -331,7 +389,61 @@ public partial class WheelEditorWindow : Window
 
     private void Images_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Delete && ImagesList.SelectedItem is EditorImage row) { Remove(row); e.Handled = true; }
+        if (e.Key == Key.Delete && ImagesList.SelectedItem is EditorImage row) { Remove(row); e.Handled = true; return; }
+
+        // Alt+Up / Alt+Down: the keyboard way to reorder a hand-picked slice (as dragging does with the mouse).
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (Keyboard.Modifiers != ModifierKeys.Alt || key is not (Key.Up or Key.Down)) return;
+        e.Handled = true;
+        int from = ImagesList.SelectedIndex;
+        var slice = _app.Wheel.Layout.Slices[_selectedSlice];
+        if (slice.Type != SliceType.Manual || from < 0) return;
+        int to = from + (key == Key.Up ? -1 : 1);
+        if (to < 0 || to >= slice.Images.Count) return;
+        Change(l =>
+        {
+            var list = Current(l).Images;
+            var item = list[from];
+            list.RemoveAt(from);
+            list.Insert(to, item);
+        });
+        ImagesList.SelectedIndex = to;
+        (ImagesList.ItemContainerGenerator.ContainerFromIndex(to) as ListBoxItem)?.Focus();
+    }
+
+    private void SlicePicker_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingUi || SlicePicker.SelectedIndex < 0 || SlicePicker.SelectedIndex == _selectedSlice) return;
+        SelectSlice(SlicePicker.SelectedIndex);
+    }
+
+    private void MoveSliceEarlier_Click(object sender, RoutedEventArgs e) => MoveSlice(-1);
+    private void MoveSliceLater_Click(object sender, RoutedEventArgs e) => MoveSlice(+1);
+
+    /// <summary>Swaps the selected slice with its neighbour round the wheel (wrapping), keeping it selected.</summary>
+    private void MoveSlice(int delta)
+    {
+        int count = _app.Wheel.Layout.SliceCount;
+        int from = _selectedSlice, to = ((from + delta) % count + count) % count;
+        Change(l => (l.Slices[from], l.Slices[to]) = (l.Slices[to], l.Slices[from]));
+        _selectedSlice = to;
+        RefreshAll();
+    }
+
+    /// <summary>Arrow keys in the library search box move through the grid; Enter adds the image to the slice.</summary>
+    private void LibQuery_KeyDown(object sender, KeyEventArgs e)
+    {
+        bool editingText = LibQuery.Text.Length > 0;
+        switch (e.Key)
+        {
+            case Key.Up: LibraryGrid.MoveSelection(0, -1); break;
+            case Key.Down: LibraryGrid.MoveSelection(0, 1); break;
+            case Key.Left when !editingText: LibraryGrid.MoveSelection(-1, 0); break;
+            case Key.Right when !editingText: LibraryGrid.MoveSelection(1, 0); break;
+            case Key.Enter: AddSelected_Click(sender, e); break;
+            default: return;
+        }
+        e.Handled = true;
     }
 
     private void Remove(EditorImage row)
@@ -387,6 +499,32 @@ public partial class WheelEditorWindow : Window
 
     // ------------------------------------------------------------------ drag & drop: wheel preview
 
+    /// <summary>
+    /// Scrolling over the preview flips through a slice's images, just like on the real wheel. Scrolling over a
+    /// different slice selects it first; over the centre it flips the selected slice.
+    /// </summary>
+    private void Preview_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        if (_resolved.Count == 0) return;
+        int over = _preview.SliceAtPoint(e.GetPosition(_preview));
+        if (over >= 0 && over != _selectedSlice) SelectSlice(over);
+
+        var s = _resolved[_selectedSlice];
+        if (s.Images.Count < 2) return;
+        int delta = e.Delta < 0 ? 1 : -1;
+        _previewPos = WheelGeometry.Cycle(_previewPos < 0 ? s.CoverIndex : _previewPos, delta, s.Images.Count);
+        var image = s.Images[_previewPos];
+        int slice = _selectedSlice, pos = _previewPos;
+        var thumb = image.Item is { } item
+            ? ThumbFor(item, () => { if (_selectedSlice == slice && _previewPos == pos) { _preview.UpdateSliceImage(slice, _app.Thumbs.TryGetCached(item), pos); _preview.SetHubImage(_app.Thumbs.TryGetCached(item)); } })
+            : null;
+        _preview.UpdateSliceImage(_selectedSlice, thumb, _previewPos);
+        _preview.SetHub(thumb, image.Name, s.Label.Length > 0 ? s.Label : $"Slice {_selectedSlice + 1}",
+            $"{_previewPos + 1} / {s.Images.Count}");
+        _preview.NudgeHub(delta);
+    }
+
     private void Preview_MouseDown(object sender, MouseButtonEventArgs e)
     {
         var p = e.GetPosition(_preview);
@@ -419,6 +557,7 @@ public partial class WheelEditorWindow : Window
 
     private void Preview_Drop(object sender, DragEventArgs e)
     {
+        _preview.SetHighlight(_selectedSlice);   // drop-target highlight off, whatever happens next
         int target = _preview.SliceAtPoint(e.GetPosition(_preview));
         if (target < 0) return;
         if (e.Data.GetData(SliceDragFormat) is int from && from != target)

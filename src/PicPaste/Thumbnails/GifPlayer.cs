@@ -1,40 +1,82 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PicPaste.Logging;
+using PicPaste.Theme;
 
 namespace PicPaste.Thumbnails;
 
 /// <summary>
 /// Plays an animated GIF in one WPF Image. Only the selected GIF plays; everything else shows its still thumbnail.
-/// Frames are composited once (handling frame offsets and the common disposal modes) and then cycled with a timer.
-/// Cloud-only files are never animated, so selecting one doesn't download it.
+///
+/// Frames are decoded and composited on a background thread (frame offsets and the common disposal modes), scaled
+/// down to thumbnail size, then cycled with a timer on the UI thread. Choosing another image cancels the work in
+/// progress. Decoded animations are kept in a small shared cache capped by memory, not by count. Nothing plays
+/// when Windows animation effects are off, and cloud-only files are never animated (callers check that).
 /// </summary>
 public sealed class GifPlayer
 {
+    /// <summary>Longest side of the played frames: thumbnail size, enough for the wheel hub and Search cells.</summary>
+    private const int MaxSide = 256;
+    private const int MaxFrames = 300;
+    private const long CacheBudgetBytes = 48L * 1024 * 1024;
+
+    private static readonly object CacheLock = new();
+    private static readonly LinkedList<(string Path, List<(BitmapSource Frame, TimeSpan Delay)> Frames, long Bytes)> Cache = new();
+    private static long _cacheBytes;
+
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Render);
     private Image? _target;
     private ImageSource? _restore;
     private List<(BitmapSource Frame, TimeSpan Delay)> _frames = new();
     private int _index;
-    private static readonly Dictionary<string, List<(BitmapSource, TimeSpan)>> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private int _generation;   // bumps on every Play/Stop, so late background results are thrown away
 
     public GifPlayer()
     {
         _timer.Tick += (_, _) => Advance();
     }
 
-    /// <summary>Starts playing the GIF in the given Image (stopping whatever played before).</summary>
+    /// <summary>Starts playing the GIF in the given Image (stopping whatever played before). Returns at once.</summary>
     public void Play(Image target, string path)
     {
         Stop();
-        var frames = LoadFrames(path);
-        if (frames is null || frames.Count < 2) return;
+        if (!ThemeService.AnimationsEnabled) return;   // Windows "Animation effects" off (or high contrast)
+        int generation = _generation;
+
+        var cached = FromCache(path);
+        if (cached is not null) { Start(target, cached); return; }
+
+        var ui = target.Dispatcher;
+        Task.Run(() => LoadFrames(path, () => generation != Volatile.Read(ref _generation)))
+            .ContinueWith(t =>
+            {
+                if (t.Result is not { Count: >= 2 } frames) return;
+                AddToCache(path, frames);
+                ui.BeginInvoke(() => { if (generation == _generation) Start(target, frames); });
+            }, TaskScheduler.Default);
+    }
+
+    public void Stop()
+    {
+        Interlocked.Increment(ref _generation);
+        _timer.Stop();
+        // Only put the still back if the Image is still showing our animation (it may have been reused for another item).
+        if (_target is not null && _frames.Exists(f => ReferenceEquals(f.Frame, _target.Source))) _target.Source = _restore;
+        _frames = new();
+        _target = null;
+        _restore = null;
+    }
+
+    private void Start(Image target, List<(BitmapSource Frame, TimeSpan Delay)> frames)
+    {
         _target = target;
         _restore = target.Source;
         _frames = frames;
@@ -42,16 +84,6 @@ public sealed class GifPlayer
         target.Source = frames[0].Frame;
         _timer.Interval = frames[0].Delay;
         _timer.Start();
-    }
-
-    public void Stop()
-    {
-        _timer.Stop();
-        // Only put the still back if the Image is still showing our animation (it may have been reused for another item).
-        if (_target is not null && _frames.Exists(f => ReferenceEquals(f.Frame, _target.Source))) _target.Source = _restore;
-        _frames = new();
-        _target = null;
-        _restore = null;
     }
 
     private void Advance()
@@ -62,13 +94,19 @@ public sealed class GifPlayer
         _timer.Interval = _frames[_index].Delay;
     }
 
-    private static List<(BitmapSource Frame, TimeSpan Delay)>? LoadFrames(string path)
+    // ------------------------------------------------------------------ decoding (background thread)
+
+    /// <summary>
+    /// Decodes and composites every frame onto a full-size canvas held as plain bytes (thread-safe, no WPF
+    /// visuals), and keeps a scaled-down copy of each. Returns null for still, damaged or cancelled files.
+    /// </summary>
+    private static List<(BitmapSource Frame, TimeSpan Delay)>? LoadFrames(string path, Func<bool> cancelled)
     {
-        if (Cache.TryGetValue(path, out var cached)) return cached;
         try
         {
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var decoder = new GifBitmapDecoder(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            // BitmapCacheOption.None: frames are decoded one at a time as we read them, not all up front.
+            var decoder = new GifBitmapDecoder(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
             if (decoder.Frames.Count < 2) return null;
 
             int width = decoder.Frames[0].PixelWidth, height = decoder.Frames[0].PixelHeight;
@@ -77,53 +115,109 @@ public sealed class GifPlayer
                 width = Math.Max(width, ReadUShort(md, "/logscrdesc/Width"));
                 height = Math.Max(height, ReadUShort(md, "/logscrdesc/Height"));
             }
+            if (width <= 0 || height <= 0 || (long)width * height > 4096L * 4096) return null;
+            double scale = Math.Min(1.0, (double)MaxSide / Math.Max(width, height));
 
+            var canvas = new byte[width * height * 4];
             var result = new List<(BitmapSource, TimeSpan)>();
-            BitmapSource? previous = null;
-            int prevDisposal = 0;
-            Int32Rect prevRect = default;
             foreach (var frame in decoder.Frames)
             {
+                if (cancelled() || result.Count >= MaxFrames) break;
                 var meta = frame.Metadata as BitmapMetadata;
                 int left = ReadUShort(meta, "/imgdesc/Left"), top = ReadUShort(meta, "/imgdesc/Top");
                 int delayCs = ReadUShort(meta, "/grctlext/Delay");
                 int disposal = ReadByte(meta, "/grctlext/Disposal");
 
-                var visual = new DrawingVisual();
-                using (var dc = visual.RenderOpen())
+                BitmapSource src = frame.Format == PixelFormats.Bgra32 ? frame : new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+                int fw = src.PixelWidth, fh = src.PixelHeight;
+                var pixels = new byte[fw * fh * 4];
+                src.CopyPixels(pixels, fw * 4, 0);
+                byte[]? before = disposal == 3 ? (byte[])canvas.Clone() : null;   // "restore previous"
+
+                for (int y = 0; y < fh; y++)
                 {
-                    if (previous is not null && prevDisposal != 2) dc.DrawImage(previous, new Rect(0, 0, width, height));
-                    else if (previous is not null && prevDisposal == 2)
+                    int cy = top + y;
+                    if (cy < 0 || cy >= height) continue;
+                    for (int x = 0; x < fw; x++)
                     {
-                        // Disposal 2: clear the previous frame's area to transparent.
-                        dc.PushClip(new CombinedGeometry(GeometryCombineMode.Exclude,
-                            new RectangleGeometry(new Rect(0, 0, width, height)),
-                            new RectangleGeometry(new Rect(prevRect.X, prevRect.Y, prevRect.Width, prevRect.Height))));
-                        dc.DrawImage(previous, new Rect(0, 0, width, height));
-                        dc.Pop();
+                        int cx = left + x;
+                        if (cx < 0 || cx >= width) continue;
+                        int s = (y * fw + x) * 4;
+                        if (pixels[s + 3] == 0) continue;   // transparent pixel: keep what's underneath
+                        Buffer.BlockCopy(pixels, s, canvas, (cy * width + cx) * 4, 4);
                     }
-                    dc.DrawImage(frame, new Rect(left, top, frame.PixelWidth, frame.PixelHeight));
                 }
-                var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-                rtb.Render(visual);
-                rtb.Freeze();
 
-                // Disposal 3 ("restore previous") keeps the old canvas for the next frame.
-                if (disposal != 3) previous = rtb;
-                prevDisposal = disposal;
-                prevRect = new Int32Rect(left, top, frame.PixelWidth, frame.PixelHeight);
+                result.Add((Snapshot(canvas, width, height, scale), TimeSpan.FromMilliseconds(delayCs <= 1 ? 100 : delayCs * 10)));
 
-                var delay = TimeSpan.FromMilliseconds(delayCs <= 1 ? 100 : delayCs * 10); // browsers treat 0/1 as 100 ms
-                result.Add((rtb, delay));
+                if (disposal == 2)
+                {
+                    // "Restore to background": clear this frame's area to transparent for the next frame.
+                    int x0 = Math.Max(0, left), x1 = Math.Min(width, left + fw);
+                    for (int y = Math.Max(0, top); y < Math.Min(height, top + fh) && x1 > x0; y++)
+                        Array.Clear(canvas, (y * width + x0) * 4, (x1 - x0) * 4);
+                }
+                else if (before is not null)
+                {
+                    canvas = before;
+                }
             }
-            if (Cache.Count > 20) Cache.Clear();
-            Cache[path] = result;
-            return result;
+            return cancelled() ? null : result;
         }
         catch (Exception ex)
         {
             Log.Warn($"Can't animate {path}: {ex.Message}");
             return null;
+        }
+    }
+
+    /// <summary>A frozen, scaled-down copy of the canvas (safe to hand to the UI thread).</summary>
+    private static BitmapSource Snapshot(byte[] canvas, int width, int height, double scale)
+    {
+        BitmapSource full = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, canvas, width * 4);
+        if (scale < 1.0)
+        {
+            var scaled = new TransformedBitmap(full, new ScaleTransform(scale, scale));
+            int sw = scaled.PixelWidth, sh = scaled.PixelHeight;
+            var small = new byte[sw * sh * 4];
+            scaled.CopyPixels(small, sw * 4, 0);   // materialise once, so playback doesn't rescale every frame
+            full = BitmapSource.Create(sw, sh, 96, 96, PixelFormats.Bgra32, null, small, sw * 4);
+        }
+        full.Freeze();
+        return full;
+    }
+
+    // ------------------------------------------------------------------ cache (shared, memory-capped LRU)
+
+    private static List<(BitmapSource Frame, TimeSpan Delay)>? FromCache(string path)
+    {
+        lock (CacheLock)
+        {
+            for (var node = Cache.First; node is not null; node = node.Next)
+            {
+                if (!string.Equals(node.Value.Path, path, StringComparison.OrdinalIgnoreCase)) continue;
+                Cache.Remove(node);
+                Cache.AddFirst(node);
+                return node.Value.Frames;
+            }
+            return null;
+        }
+    }
+
+    private static void AddToCache(string path, List<(BitmapSource Frame, TimeSpan Delay)> frames)
+    {
+        long bytes = 0;
+        foreach (var (frame, _) in frames) bytes += (long)frame.PixelWidth * frame.PixelHeight * 4;
+        if (bytes > CacheBudgetBytes / 2) return;   // one huge animation shouldn't push everything else out
+        lock (CacheLock)
+        {
+            Cache.AddFirst((path, frames, bytes));
+            _cacheBytes += bytes;
+            while (_cacheBytes > CacheBudgetBytes && Cache.Last is { } last)
+            {
+                _cacheBytes -= last.Value.Bytes;
+                Cache.RemoveLast();
+            }
         }
     }
 

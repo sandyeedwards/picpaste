@@ -49,6 +49,9 @@ public sealed class WheelView : Canvas
     private readonly TextBlock _announce = PicPaste.Interop.Announcer.CreateLiveRegion();
     private int _highlight = -1;
 
+    /// <summary>Read hub changes out to screen readers (the real wheel). Off for the editor's preview.</summary>
+    public bool AnnounceChanges { get; set; } = true;
+
     // ---- Flick light: a soft accent beam that follows the mouse around the ring --------------
     private readonly Path _light = new() { IsHitTestVisible = false, Opacity = 0 };
     private readonly RotateTransform _lightRotate = new(0, Radius, Radius);
@@ -188,7 +191,7 @@ public sealed class WheelView : Canvas
         string spoken = !string.IsNullOrEmpty(fileName)
             ? $"{sliceName}: {fileName}{(string.IsNullOrEmpty(position) ? "" : ", " + position.Replace(" / ", " of "))}"
             : string.IsNullOrEmpty(sliceName) ? (hint ?? "").Replace("\n", " ") : $"{sliceName}. {(hint ?? "").Replace("\n", " ")}";
-        PicPaste.Interop.Announcer.Announce(_announce, spoken);
+        if (AnnounceChanges) PicPaste.Interop.Announcer.Announce(_announce, spoken);
     }
 
     public void SetHubImage(ImageSource? image)

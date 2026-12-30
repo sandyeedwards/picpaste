@@ -62,7 +62,10 @@ public sealed class LibraryService : IDisposable
     public void SetRoots(IReadOnlyList<string> roots)
     {
         _roots = roots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        RebuildWatchers();
+        // Watchers touch the disk (an offline network folder can take 20-60 s to answer), so set them up in the
+        // background: the tray icon and hotkey must not wait for them.
+        var roots2 = _roots;
+        Task.Run(() => RebuildWatchers(roots2));
         _periodicTimer.Start();
         RequestScan();
     }
@@ -148,11 +151,14 @@ public sealed class LibraryService : IDisposable
         return new LibrarySnapshot(items, DateTime.UtcNow);
     }
 
-    private void RebuildWatchers()
+    private void RebuildWatchers(IReadOnlyList<string> roots)
     {
+        lock (_watchers)
+        {
+        if (!ReferenceEquals(roots, _roots)) return;   // the folders changed again meanwhile; the newer call wins
         foreach (var w in _watchers) w.Dispose();
         _watchers.Clear();
-        foreach (var root in _roots)
+        foreach (var root in roots)
         {
             try
             {
@@ -173,6 +179,7 @@ public sealed class LibraryService : IDisposable
             }
             catch (Exception ex) { Log.Warn($"Cannot watch {root}: {ex.Message} (periodic rescans still apply)"); }
         }
+        }
     }
 
     // Watcher events arrive on thread-pool threads: restart the debounce timer on the UI thread.
@@ -183,7 +190,10 @@ public sealed class LibraryService : IDisposable
     {
         _periodicTimer.Stop();
         _debounceTimer.Stop();
-        foreach (var w in _watchers) w.Dispose();
-        _watchers.Clear();
+        lock (_watchers)
+        {
+            foreach (var w in _watchers) w.Dispose();
+            _watchers.Clear();
+        }
     }
 }

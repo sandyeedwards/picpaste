@@ -19,8 +19,8 @@
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
             <!-- Sharing a wheel with coworkers, kept apart from editing -->
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Content="Importâ€¦" Padding="12,4" Click="Import_Click" ToolTip="Load a wheel a coworker shared (.json)" />
-                <Button Content="Exportâ€¦" Margin="8,0,0,0" Padding="12,4" Click="Export_Click" ToolTip="Save this wheel as .json to share it" />
+                <Button Content="Import…" Padding="12,4" Click="Import_Click" ToolTip="Load a wheel a coworker shared (.json)" />
+                <Button Content="Export…" Margin="8,0,0,0" Padding="12,4" Click="Export_Click" ToolTip="Save this wheel as .json to share it" />
             </StackPanel>
             <StackPanel Orientation="Horizontal">
             <TextBlock Text="Slices" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -48,19 +48,30 @@
                 <Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top">
                     <Border x:Name="PreviewHost" AutomationProperties.Name="Wheel preview" Width="460" Height="460" AllowDrop="True"
                             DragOver="Preview_DragOver" DragLeave="Preview_DragLeave" Drop="Preview_Drop"
-                            PreviewMouseLeftButtonDown="Preview_MouseDown" PreviewMouseMove="Preview_MouseMove" />
+                            PreviewMouseLeftButtonDown="Preview_MouseDown" PreviewMouseMove="Preview_MouseMove"
+                            PreviewMouseWheel="Preview_MouseWheel" />
                 </Viewbox>
                 <TextBlock Grid.Row="1" TextWrapping="Wrap" Margin="8,4,8,0" FontSize="12" Foreground="{DynamicResource PP.SubText}"
-                           Text="Click a slice to edit it. Drag images from the library onto a slice. Drag a slice onto another to move it." />
+                           Text="Click a slice to edit it. Scroll over it to flip through its images. Drag images from the library onto a slice, or a slice onto another to move it." />
             </Grid>
 
             <!-- Selected slice -->
             <DockPanel Grid.Column="1" Margin="8,0,16,0">
-                <TextBlock x:Name="SliceTitle" DockPanel.Dock="Top" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <!-- Which slice is being edited: also the keyboard way to switch slices and move them round the wheel. -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                            Padding="9,6" Margin="4,0,0,0" Click="MoveSliceLater_Click"
+                            ToolTip="Move this slice one place clockwise" AutomationProperties.Name="Move slice later" />
+                    <Button DockPanel.Dock="Right" Content="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                            Padding="9,6" Margin="6,0,0,0" Click="MoveSliceEarlier_Click"
+                            ToolTip="Move this slice one place anticlockwise" AutomationProperties.Name="Move slice earlier" />
+                    <ComboBox x:Name="SlicePicker" FontSize="15" FontWeight="SemiBold" SelectionChanged="SlicePicker_Changed"
+                              AutomationProperties.Name="Slice to edit" />
+                </DockPanel>
 
                 <StackPanel DockPanel.Dock="Top">
                     <TextBlock Text="Label" Margin="0,0,0,4" />
-                    <TextBox x:Name="LabelBox" AutomationProperties.Name="Slice label" TextChanged="Label_Changed" GotKeyboardFocus="Label_GotFocus" MaxLength="40" />
+                    <TextBox x:Name="LabelBox" AutomationProperties.Name="Slice label" TextChanged="Label_Changed" GotKeyboardFocus="Label_GotFocus" LostKeyboardFocus="Label_LostFocus" MaxLength="40" />
 
                     <TextBlock Text="Type" Margin="0,10,0,4" />
                     <ComboBox x:Name="TypeBox" AutomationProperties.Name="Slice type" SelectionChanged="Type_Changed">
@@ -110,7 +121,7 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                     <ListBox.ContextMenu>
-                        <ContextMenu>
+                        <ContextMenu Opened="ImagesMenu_Opened">
                             <MenuItem Header="Set as cover" Click="SetCover_Click" />
                             <MenuItem Header="Remove" Click="RemoveSelected_Click" />
                         </ContextMenu>
@@ -122,8 +133,8 @@
             <DockPanel Grid.Column="2">
                 <TextBlock DockPanel.Dock="Top" Text="Library" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" />
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
-                    <TextBox x:Name="LibQuery" AutomationProperties.Name="Search library" TextChanged="LibQuery_Changed" Padding="8,5" />
-                    <TextBlock x:Name="LibPlaceholder" Text="Search libraryâ€¦" IsHitTestVisible="False" Margin="12,0,0,0"
+                    <TextBox x:Name="LibQuery" AutomationProperties.Name="Search library. Arrow keys choose an image, Enter adds it to the slice" PreviewKeyDown="LibQuery_KeyDown" TextChanged="LibQuery_Changed" Padding="8,5" />
+                    <TextBlock x:Name="LibPlaceholder" Text="Search library…" IsHitTestVisible="False" Margin="12,0,0,0"
                                VerticalAlignment="Center" Foreground="{DynamicResource PP.SubText}" />
                 </Grid>
                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
@@ -131,7 +142,7 @@
                     <Button x:Name="PinButton" Content="Pin" Margin="8,0,0,0" Padding="12,4" Click="PinSelected_Click" />
                     <Button Content="Open library folder" Margin="8,0,0,0" Padding="12,4" Click="OpenLibrary_Click" />
                 </StackPanel>
-                <controls:ThumbGrid x:Name="LibraryGrid" AutomationProperties.Name="Library images" AllowDrag="True" />
+                <controls:ThumbGrid x:Name="LibraryGrid" SelectOnHover="False" AutomationProperties.Name="Library images" AllowDrag="True" />
             </DockPanel>
         </Grid>
     </DockPanel>

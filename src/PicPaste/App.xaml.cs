@@ -203,8 +203,11 @@ public partial class App : Application, IAppCommands
     private void PreloadWheelThumbnails()
     {
         if (_services is null) return;
-        var slices = WheelResolver.Resolve(_services.Wheel.Layout, _services.Library.Snapshot, _services.Usage.Data);
-        _services.Thumbs.Preload(slices.SelectMany(s => s.Images).Select(i => i.Item).OfType<Core.Library.LibraryItem>().Take(400));
+        var slices = WheelResolver.Resolve(_services.Wheel.Layout, _services.Library.Snapshot, _services.Usage.Data, _ => false);
+        // Covers first (what the wheel shows on open), then the rest of each slice, within the memory budget.
+        var covers = slices.Select(s => s.Cover?.Item).OfType<Core.Library.LibraryItem>();
+        var rest = slices.SelectMany(s => s.Images).Select(i => i.Item).OfType<Core.Library.LibraryItem>();
+        _services.Thumbs.Preload(covers.Concat(rest).Distinct().Take(150));
     }
 
     // ------------------------------------------------------------------ tray menu
@@ -259,13 +262,19 @@ public partial class App : Application, IAppCommands
             _editorWindow.Show();
         }
         if (selectSlice >= 0) _editorWindow.ShowSlice(selectSlice);
+        if (_editorWindow.WindowState == WindowState.Minimized) _editorWindow.WindowState = WindowState.Normal;
         _editorWindow.Activate();
     }
 
     public void OpenSettings()
     {
         if (_services is null || _hotkey is null) return;
-        if (_settingsWindow is { IsLoaded: true }) { _settingsWindow.Activate(); return; }
+        if (_settingsWindow is { IsLoaded: true })
+        {
+            if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
+            _settingsWindow.Activate();
+            return;
+        }
         _settingsWindow = new SettingsWindow(_services, _hotkey);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();

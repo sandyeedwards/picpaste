@@ -50,6 +50,9 @@ public sealed class ThumbRow
     public bool IsHeader { get; init; }
     public string Header { get; init; } = "";
     public List<ThumbCell> Cells { get; init; } = new();
+
+    /// <summary>What screen readers say for the row (WPF reads list items through ToString).</summary>
+    public override string ToString() => IsHeader ? Header : string.Join(", ", Cells.Select(c => c.ToolTip));
 }
 
 /// <summary>A section of the grid ("Pinned", "Recent", …). Header null = no header row.</summary>
@@ -79,6 +82,7 @@ public partial class ThumbGrid : UserControl
     {
         InitializeComponent();
         SizeChanged += (_, _) => UpdateCellSize();
+        Unloaded += (_, _) => _gif.Stop();   // never keep animating (and holding the window) after it's gone
     }
 
     public double CellSize
@@ -89,6 +93,12 @@ public partial class ThumbGrid : UserControl
 
     /// <summary>Allow dragging thumbnails out (wheel editor).</summary>
     public bool AllowDrag { get; set; }
+
+    /// <summary>
+    /// Hovering selects (Search, where Enter pastes the hovered image). Off in the editor, where the buttons below
+    /// the grid act on the selection and the mouse crosses other thumbnails on its way to them.
+    /// </summary>
+    public bool SelectOnHover { get; set; } = true;
 
     /// <summary>Clicked (or Enter): item, and whether Shift was held.</summary>
     public event Action<LibraryItem, bool>? ItemActivated;
@@ -122,7 +132,7 @@ public partial class ThumbGrid : UserControl
                 }
                 var item = section.Items[i];
                 var cell = new ThumbCell(item, _cells.Count, _rows.Count - 1, i % _columns, section.IsMissing?.Invoke(item) ?? false);
-                cell.Thumb = _thumbs?.TryGetCached(item);
+                cell.Thumb = _thumbs?.PeekCached(item);   // don't reorder the cache just by listing
                 row!.Cells.Add(cell);
                 _cells.Add(cell);
             }
@@ -217,7 +227,7 @@ public partial class ThumbGrid : UserControl
         var p = e.GetPosition(this);
         if ((p - _lastMouse).Length < 1) return;
         _lastMouse = p;
-        if (CellOf(sender) is { } cell) Select(cell.Index);
+        if (SelectOnHover && CellOf(sender) is { } cell) Select(cell.Index);
     }
 
     private void Cell_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) =>

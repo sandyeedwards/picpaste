@@ -27,13 +27,24 @@ public static class TextScale
     /// <summary>Raised (on a background thread) when the user changes the text size.</summary>
     public static event Action? Changed;
 
-    /// <summary>Scales a form window's content and keeps it scaled when the setting changes.</summary>
+    /// <summary>
+    /// Scales a form window's content and keeps it scaled when the setting changes. The window grows wider with the
+    /// text (so the content isn't squeezed into the same width) and is never taller than the screen's work area;
+    /// windows whose content sits in a ScrollViewer scroll instead of running off the screen.
+    /// </summary>
     public static void Apply(Window window)
     {
+        double baseWidth = window.Width, baseMinWidth = window.MinWidth;
         void Update()
         {
-            if (window.Content is FrameworkElement root)
-                root.LayoutTransform = Factor > 1.0 ? new ScaleTransform(Factor, Factor) : Transform.Identity;
+            double f = Factor;
+            var work = SystemParameters.WorkArea;
+            // Scale what's inside a ScrollViewer, not the ScrollViewer itself, so the scroll bar keeps its size.
+            var target = window.Content is System.Windows.Controls.ScrollViewer { Content: FrameworkElement inner } ? inner : window.Content as FrameworkElement;
+            if (target is not null) target.LayoutTransform = f > 1.0 ? new ScaleTransform(f, f) : Transform.Identity;
+            if (!double.IsNaN(baseWidth)) window.Width = Math.Min(baseWidth * f, work.Width * 0.95);
+            if (baseMinWidth > 0) window.MinWidth = Math.Min(baseMinWidth * f, work.Width * 0.95);
+            window.MaxHeight = work.Height * 0.95;
         }
         Update();
         Action handler = () => window.Dispatcher.BeginInvoke(Update);

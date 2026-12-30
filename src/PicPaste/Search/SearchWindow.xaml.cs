@@ -29,6 +29,8 @@ public partial class SearchWindow : Window, IPicker
     private PickerContext? _ctx;
     private bool _pasting;
     private bool _menuOpen;
+    /// <summary>Counts opens, so a paste that finishes late never closes a popup that was opened again since.</summary>
+    private int _openId;
 
     public SearchWindow(AppServices app)
     {
@@ -67,8 +69,10 @@ public partial class SearchWindow : Window, IPicker
         _ctx = context;
         _pasting = false;
         _app.Library.RefreshIfStale();
-        Query.Text = "";
-        Refresh();
+        _openId++;
+        // Clearing the box refreshes the grid by itself (TextChanged); only refresh here when it was already empty.
+        if (Query.Text.Length > 0) Query.Text = "";
+        else Refresh();
 
         // Follow Windows "Text size", capped at 150% so the popup stays a popup.
         double textScale = Math.Min(PicPaste.Theme.TextScale.Factor, 1.5);
@@ -143,15 +147,24 @@ public partial class SearchWindow : Window, IPicker
 
     private void OnKey(object sender, KeyEventArgs e)
     {
+        if (_pasting) { e.Handled = true; return; }
         bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        // With something typed, Left/Right move the text cursor in the search box (to fix a typo); Up/Down still
+        // move through the results. With the box empty, all four arrows move through the grid.
+        bool editingText = Query.Text.Length > 0 && Query.IsKeyboardFocused;
         switch (e.Key)
         {
-            case Key.Left: Results.MoveSelection(-1, 0); break;
-            case Key.Right: Results.MoveSelection(1, 0); break;
+            case Key.Left when !editingText: Results.MoveSelection(-1, 0); break;
+            case Key.Right when !editingText: Results.MoveSelection(1, 0); break;
             case Key.Up: Results.MoveSelection(0, -1); break;
             case Key.Down: Results.MoveSelection(0, 1); break;
             case Key.Enter: Results.ActivateSelected(shift); break;
             case Key.Escape: Close(); break;
+            // The keyboard way into the item menu (Copy, Show in folder, Pin, Add to wheel slice).
+            case Key.Apps:
+            case Key.System when shift && e.SystemKey == Key.F10:   // WPF reports F10 as a system key
+                if (Results.SelectedItem is { } selected) ShowItemMenu(selected, Results);
+                break;
             default: return;
         }
         e.Handled = true;
@@ -159,7 +172,8 @@ public partial class SearchWindow : Window, IPicker
 
     private async void Pick(LibraryItem item, bool copyOnly)
     {
-        if (_ctx is null) return;
+        if (_ctx is null || _pasting) return;
+        int openId = _openId;
         _pasting = true;
         Results.StopAnimation();
         try
@@ -174,19 +188,21 @@ public partial class SearchWindow : Window, IPicker
                 await System.Threading.Tasks.Task.Delay(900);
                 Footer.Text = hint;
                 Footer.SetResourceReference(TextBlock.ForegroundProperty, "PP.SubText");
-                IsOpen = false;
-                Hide();
+                if (openId == _openId) { IsOpen = false; Hide(); }
                 return;
             }
             Opacity = 0;   // invisible now, focused until the keys are up (see PasteService)
-            await _app.Paste.PasteAsync(item, _ctx, hideUi: () => { IsOpen = false; Hide(); }, copyOnly);
+            await _app.Paste.PasteAsync(item, _ctx, hideUi: () => { if (openId == _openId) { IsOpen = false; Hide(); } }, copyOnly);
         }
         finally
         {
             _pasting = false;
-            IsOpen = false;
-            Opacity = 1;
-            if (IsVisible) Hide();
+            if (openId == _openId)
+            {
+                IsOpen = false;
+                Opacity = 1;
+                if (IsVisible) Hide();
+            }
         }
     }
 
